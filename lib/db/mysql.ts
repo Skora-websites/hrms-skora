@@ -716,9 +716,18 @@ export class MySQLCollection<T = any> {
     return { acknowledged: true, insertedCount: docs.length, insertedIds };
   }
 
-  async updateOne(filter: Record<string, any>, update: Record<string, any>, _options: any = {}): Promise<{ acknowledged: boolean; modifiedCount: number; matchedCount: number }> {
+  async updateOne(filter: Record<string, any>, update: Record<string, any>, options: any = {}): Promise<{ acknowledged: boolean; modifiedCount: number; matchedCount: number; upsertedCount?: number; upsertedId?: any }> {
     const existing = await this.findOne(filter);
     if (!existing) {
+      if (options.upsert) {
+        const newDoc: Record<string, any> = {
+          ...filter,
+          ...(update.$setOnInsert || {}),
+          ...(update.$set || {}),
+        };
+        const insertResult = await this.insertOne(newDoc as any);
+        return { acknowledged: true, modifiedCount: 0, matchedCount: 0, upsertedCount: 1, upsertedId: insertResult.insertedId };
+      }
       return { acknowledged: true, modifiedCount: 0, matchedCount: 0 };
     }
 

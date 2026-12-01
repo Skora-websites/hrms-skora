@@ -56,6 +56,8 @@ export async function createTicket(
   const ticketDoc = {
     tenantId,
     ticketNumber,
+    // Legacy tickets table requires `subject` (NOT NULL); keep `title` for newer readers.
+    subject: input.title,
     title: input.title,
     description: input.description,
     category: input.category,
@@ -64,9 +66,15 @@ export async function createTicket(
     requesterId: input.requesterId,
     requesterName: input.requesterName,
     requesterEmail: input.requesterEmail,
+    // Legacy schema compatibility
+    raisedById: input.requesterId,
+    raisedByName: input.requesterName,
+    raisedByEmail: input.requesterEmail,
     department: finalDepartment,
     assigneeId,
     assigneeName,
+    assignedToId: assigneeId,
+    assignedToName: assigneeName,
     assignedBy: routing.matchedRuleName ? `Auto-Rule: ${routing.matchedRuleName}` : null,
     activeTransfer: null,
     attachments: input.attachments || [],
@@ -361,6 +369,65 @@ export async function updateTicket(
     ...patch,
     id: ticketId,
   };
+}
+
+export async function getTicketComments(ticketId: string) {
+  const db = await getDb();
+  const comments = await db.collection("ticket_comments")
+    .find({ ticketId })
+    .sort({ createdAt: 1 })
+    .toArray();
+
+  return comments.map((c: any) => ({
+    _id: c._id?.toString?.() || c._id,
+    id: c._id?.toString?.() || c.id,
+    ticketId: c.ticketId,
+    authorId: c.authorId || c.userId || "",
+    authorName: c.authorName || c.userName || "System",
+    authorRole: c.authorRole || (c.isSystem ? "system" : "user"),
+    body: c.body || c.message || "",
+    attachments: c.attachments || [],
+    isInternal: Boolean(c.isInternal),
+    isSystem: Boolean(c.isSystem),
+    createdAt: c.createdAt,
+  }));
+}
+
+export async function addTicketComment(
+  ticketId: string,
+  input: {
+    authorId: string;
+    authorName: string;
+    authorRole: string;
+    body: string;
+    attachments?: any[];
+    isInternal?: boolean;
+  }
+) {
+  const db = await getDb();
+  const ticket = await db.collection("tickets").findOne({
+    $or: [{ _id: new ObjectId(ticketId) }, { id: ticketId }],
+  } as any);
+
+  const doc: any = {
+    ticketId,
+    tenantId: ticket?.tenantId || "default",
+    authorId: input.authorId,
+    authorName: input.authorName,
+    authorRole: input.authorRole,
+    body: input.body,
+    message: input.body,
+    userId: input.authorId,
+    userName: input.authorName,
+    attachments: input.attachments || [],
+    isInternal: Boolean(input.isInternal),
+    isSystem: false,
+    createdAt: new Date(),
+  };
+
+  const result = await db.collection("ticket_comments").insertOne(doc);
+  const insertedId = (result as any)?.insertedId?.toString?.() || (result as any)?.insertedId || "";
+  return { ...doc, _id: insertedId, id: insertedId };
 }
 
 export async function getTicketDashboardStats(

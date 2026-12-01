@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getMongoClient } from "@/lib/mongodb";
+import { getDb } from "@/lib/db/mysql";
 import { requireAuth, isErrorResponse } from "@/lib/api-auth";
 
 export async function GET(req: NextRequest) {
@@ -13,11 +13,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const client = await getMongoClient();
-    if (!client) {
-      return NextResponse.json({ success: true, documents: [] });
-    }
-    const db = client.db("hrms");
+    const db = await getDb();
     const docs = await db.collection("onboarding_documents").find({}).sort({ uploadedAt: -1 }).toArray();
     return NextResponse.json({ success: true, documents: docs });
   } catch (err: any) {

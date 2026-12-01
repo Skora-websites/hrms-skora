@@ -28,6 +28,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { PullToRefresh } from "@/components/shared/pull-to-refresh";
 import { useAuth } from "@/components/providers/auth-provider";
 import { AttendancePunchCard } from "@/components/hr/attendance-punch-card";
 import { OnboardingCountdown } from "@/components/hr/onboarding-countdown";
@@ -157,8 +158,12 @@ export default function EmployeeDashboardPage() {
 
   return (
     <AppShell title="Employee Hub">
-      {/* ── 1. Onboarding Status Banner (if rejected or pending) ── */}
-      {isRejected && (
+      <PullToRefresh
+        onRefresh={fetchDashboardSummary}
+        enabled={!loading}
+      >
+        {/* ── 1. Onboarding Status Banner (if rejected or pending) ── */}
+        {isRejected && (
         <div className="rounded-2xl border border-red-200 dark:border-red-500/20 bg-red-50 dark:bg-red-500/5 p-4 sm:p-5 mb-5 text-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3">
@@ -584,6 +589,7 @@ export default function EmployeeDashboardPage() {
           </div>
         )}
       </div>
+      </PullToRefresh>
     </AppShell>
   );
 }

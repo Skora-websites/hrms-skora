@@ -1,7 +1,7 @@
 export type TicketStatus = "open" | "in_progress" | "on_hold" | "resolved" | "closed";
 export type TicketPriority = "low" | "medium" | "high" | "urgent";
 
-export type TransferDirection = "agent" | "manager";
+export type TransferDirection = "agent" | "manager" | "it_head";
 export type TransferStatus = "pending" | "approved" | "rejected";
 
 export type CommentKind = "message" | "system";

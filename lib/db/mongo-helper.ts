@@ -1,15 +1,15 @@
-// lib/db/mongo-helper.ts — Legacy helper shim.
-// Backed 100% by MySQL via ./mysql.
+// lib/db/mongo-helper.ts — Compatibility shim for legacy imports.
+// Backed 100% by MySQL via ./mysql. New code should import from "@/lib/db".
 import "server-only";
-import { getDb as getMySQLDb, MySQLDatabase } from "./mysql";
+import { getDb as getMySQLDb, type MySQLDatabase } from "./mysql";
 
-export type { MySQLDatabase as Db };
+export type Db = MySQLDatabase;
 
 export async function getDb(): Promise<MySQLDatabase | null> {
   try {
     return await getMySQLDb();
   } catch (error) {
-    console.error("[MySQL] Failed to get database connection:", error);
+    console.error("[DB] Failed to get database connection:", error);
     return null;
   }
 }

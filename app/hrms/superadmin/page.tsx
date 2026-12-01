@@ -42,6 +42,17 @@ import { CeoSystemHealthCard } from "@/components/superadmin/ceo-system-health-c
 
 export default function SuperadminOverviewPage() {
   const { user } = useAuth();
+  
+  // Track last view time for PWA freshness
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        setLastSyncedAt(new Date());
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, []);
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

@@ -4,46 +4,41 @@ import { getMySQLPool } from "@/lib/db/mysql";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const startTime = Date.now();
-  let dbStatus = "unknown";
-  let dbLatencyMs = -1;
+  let dbStatus: "ok" | "error" | "not_configured" = "ok";
+  let dbLatencyMs: number | null = null;
 
-  try {
-    const pool = getMySQLPool();
-    const [rows] = await pool.query("SELECT 1 AS alive");
-    if (Array.isArray(rows) && rows.length > 0) {
-      dbStatus = "connected";
-      dbLatencyMs = Date.now() - startTime;
-    } else {
-      dbStatus = "unexpected_response";
+  const dbConfigured = Boolean(
+    process.env.MYSQL_HOST || process.env.DATABASE_URL || process.env.MYSQL_DATABASE
+  );
+
+  if (!dbConfigured) {
+    dbStatus = "not_configured";
+  } else {
+    try {
+      const pool = await getMySQLPool();
+      const t0 = Date.now();
+      await pool.query("SELECT 1");
+      dbLatencyMs = Date.now() - t0;
+    } catch {
+      dbStatus = "error";
     }
-  } catch (err: any) {
-    dbStatus = `error: ${err.message || String(err)}`;
-    return NextResponse.json(
-      {
-        status: "degraded",
-        uptimeSeconds: Math.floor(process.uptime()),
-        timestamp: new Date().toISOString(),
-        database: {
-          status: dbStatus,
-        },
-      },
-      { status: 503 }
-    );
   }
 
+  const healthy = dbStatus === "ok";
   return NextResponse.json(
     {
-      status: "healthy",
-      service: "hrms-skora",
-      environment: process.env.NODE_ENV || "production",
+      status: healthy ? "ok" : "degraded",
+      service: "hrms-api",
+      version: "2.0.0",
       uptimeSeconds: Math.floor(process.uptime()),
       timestamp: new Date().toISOString(),
-      database: {
-        status: dbStatus,
-        latencyMs: dbLatencyMs,
+      checks: {
+        database: {
+          status: dbStatus,
+          latencyMs: dbLatencyMs,
+        },
       },
     },
-    { status: 200 }
+    { status: healthy ? 200 : 503 }
   );
 }

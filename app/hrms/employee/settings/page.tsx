@@ -35,6 +35,7 @@ export default function EmployeeSettingsPage() {
   // Theme
   const [theme, setTheme] = useState<"light" | "dark" | "system">("system");
   const [compactMode, setCompactMode] = useState(false);
+  const [notifications, setNotifications] = useState({ email: true, push: true, sms: false });
 
   useEffect(() => {
     const loadSettings = async () => {
@@ -50,6 +51,7 @@ export default function EmployeeSettingsPage() {
             if (s.emergencyName) setEmergencyName(s.emergencyName);
             if (s.emergencyPhone) setEmergencyPhone(s.emergencyPhone);
             if (s.emergencyRelation) setEmergencyRelation(s.emergencyRelation);
+            if (s.notifications) setNotifications(prev => ({ ...prev, ...s.notifications }));
             if (s.theme) setTheme(s.theme);
             if (s.compactMode !== undefined) setCompactMode(s.compactMode);
           }
@@ -64,20 +66,16 @@ export default function EmployeeSettingsPage() {
     e.preventDefault();
     setSaving(true);
     setError("");
+    setSaved(false);
     try {
       const apiRes = await fetch("/api/hrm/v2/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           role: "employee",
-          userId: user?.id || null,
+          userId: user?.id || "system",
           settings: {
-            name,
-            phone,
-            alternateEmail,
-            emergencyName,
-            emergencyPhone,
-            emergencyRelation,
+            notifications,
             theme,
             compactMode,
           },
@@ -88,13 +86,13 @@ export default function EmployeeSettingsPage() {
         setError(err.error || "Save failed - are you logged in?");
         return;
       }
-        } catch {
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch {
       setError("Network error");
     } finally {
       setSaving(false);
     }
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
   };
 
   return (

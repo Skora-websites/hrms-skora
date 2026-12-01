@@ -31,7 +31,7 @@ export function AppShell({ children, title }: AppShellProps) {
           className="flex flex-col min-h-screen ml-0 md:ml-[var(--sidebar-width,270px)] transition-[margin-left] duration-200"
         >
           {/* Mobile Top Header */}
-          <MobileHeader title={title} />
+          <MobileHeader title={title} onMenuClick={() => setSidebarOpen(true)} />
 
           {/* Desktop Top Navbar */}
           <div className="hidden md:block">

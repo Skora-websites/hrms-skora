@@ -40,8 +40,19 @@ export default function SuperAdminAuditLogsPage() {
     loadLogs();
   }, []);
 
-  const loadLogs = async () => {
-    setLoading(true);
+  // PWA: Track when user returns to update last synced time
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        loadLogs(false); // reload without spinner on visibility return
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, []);
+
+  const loadLogs = async (showSpinner = true) => {
+    if (showSpinner) setLoading(true);
     try {
       const res = await fetch("/api/hrm/v2/audit-logs");
       if (res.ok) setLogs(((await res.json()).data || []).map(mapAuditEntry));

@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   X,
   Volume2,
+  Menu,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -30,9 +31,10 @@ import { getInitials } from "@/lib/utils";
 
 interface MobileHeaderProps {
   title?: string;
+  onMenuClick?: () => void;
 }
 
-export function MobileHeader({ title }: MobileHeaderProps) {
+export function MobileHeader({ title, onMenuClick }: MobileHeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useAuth();
@@ -185,6 +187,15 @@ export function MobileHeader({ title }: MobileHeaderProps) {
         <div className="flex items-center justify-between gap-2 max-w-lg mx-auto">
           {/* Left: Back Arrow or App Monogram + Title */}
           <div className="flex items-center gap-2 overflow-hidden">
+            {onMenuClick && (
+              <button
+                onClick={onMenuClick}
+                className="p-2 -ml-1 rounded-lg text-foreground hover:bg-muted active:scale-95 transition-all touch-manipulation"
+                aria-label="Open menu"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+            )}
             {!isRootPage ? (
               <button
                 onClick={() => router.back()}

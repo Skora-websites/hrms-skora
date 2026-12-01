@@ -3,8 +3,6 @@ import { requireSuperAdmin, isErrorResponse } from "@/lib/api-auth";
 import { withErrorHandler, badRequest, notFound, forbidden } from "@/lib/api-handler";
 import {
   ROLES,
-  ROLE_LABELS,
-  ROLE_HIERARCHY,
   ROUTE_PERMISSIONS,
   PERMISSIONS,
   normalizeRole,
@@ -12,14 +10,13 @@ import {
 import { hrmUsersService } from "@/lib/hrm/firestore";
 import {
   getAllRoles,
-  getSystemRoles,
   updateRolePermissions,
   createCustomRole,
   deleteCustomRole,
   assignUserRole,
   PERMISSION_GROUPS,
 } from "@/services/hrm/permissions";
-import { recordAuditLog, getAuditLogs } from "@/services/hrm/audit";
+import { getAuditLogs } from "@/services/hrm/audit";
 
 // ── GET Handler — Fetch all roles, permissions tree, and audit logs ──
 
@@ -31,6 +28,24 @@ export const GET = withErrorHandler(async () => {
 
   // Get all roles (system + custom) from the service
   const roles = await getAllRoles(tenantId);
+
+  // List users for the role-assignment tab. Keep the payload minimal.
+  let users: Array<{ id: string; displayName: string; email: string; role: string; department?: string | null; designation?: string | null; status?: string | null; employeeCode?: string | null }> = [];
+  try {
+    const rawUsers = await hrmUsersService.findManyInTenant(tenantId);
+    users = rawUsers.map((u) => ({
+      id: u.id,
+      displayName: u.displayName || [u.firstName, u.lastName].filter(Boolean).join(" ") || u.email || "Unknown",
+      email: u.email || "",
+      role: normalizeRole(u.role),
+      department: u.departmentName || u.departmentId || null,
+      designation: u.designationName || null,
+      status: u.status || null,
+      employeeCode: u.employeeCode || null,
+    }));
+  } catch {
+    // User list is optional for the permissions response
+  }
 
   // Build permission tree from the centralized definition
   const permissionTree = PERMISSION_GROUPS.map((group) => ({
@@ -59,6 +74,7 @@ export const GET = withErrorHandler(async () => {
   return NextResponse.json({
     data: {
       roles,
+      users,
       permissionTree,
       allPermissions: Object.values(PERMISSIONS),
       permissionGroups: PERMISSION_GROUPS,
@@ -92,8 +108,8 @@ export const PATCH = withErrorHandler(async (request: Request) => {
   }
 
   // Validate all permission keys exist in our permissions map
-  const validPermissions = Object.values(PERMISSIONS);
-  const invalidPerms = permissions.filter((p: string) => !validPermissions.includes(p as any));
+  const validPermissions = Object.values(PERMISSIONS) as string[];
+  const invalidPerms = permissions.filter((p: string) => !validPermissions.includes(p));
   if (invalidPerms.length > 0) {
     return badRequest(`Invalid permissions: ${invalidPerms.join(", ")}`);
   }

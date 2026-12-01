@@ -147,9 +147,13 @@ export default function HrAdminDashboardPage() {
     const onFocus = () => fetchDashboardSummary(true);
     window.addEventListener("focus", onFocus);
 
+    const onVisibilityChange = () => fetchDashboardSummary(true);
+    window.addEventListener("visibilitychange", onVisibilityChange);
+
     return () => {
       clearInterval(interval);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [fetchDashboardSummary]);
 
@@ -256,8 +260,8 @@ export default function HrAdminDashboardPage() {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <div className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-xl bg-muted/60 border border-border/60 text-[10px] sm:text-[11px] font-semibold text-muted-foreground shadow-2xs">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <span className="hidden xs:inline sm:inline">{syncRelativeTime}</span>
-              <span className="xs:hidden sm:hidden">Live</span>
+              <span className="hidden sm:inline" title={`Last synced at ${lastSyncedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}>{syncRelativeTime}</span>
+              <span className="sm:hidden">Live</span>
             </div>
             <Button
               variant="outline"

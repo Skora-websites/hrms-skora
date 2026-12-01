@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/lib/db/mongo-helper";
+import { getDb } from "@/lib/db/mysql";
 import { requireAuth, isErrorResponse } from "@/lib/api-auth";
 import { setSessionTimeoutCache } from "@/lib/session-policy";
 
@@ -45,16 +45,13 @@ export async function POST(request: NextRequest) {
     }
 
     const db = await getDb();
-    if (!db) {
-      return NextResponse.json({ error: "Database not connected" }, { status: 500 });
-    }
 
     // Key must stay in lockstep with the GET handler below: the Super Admin
     // settings page saves system-wide rules with userId="system", and every
     // other page reads them back WITHOUT a userId. A previous mismatch
     // ("super_admin_system" vs "super_admin") silently dropped all saves.
     const key = userId && userId !== "system" ? `${role}_${userId}` : role;
-    await db.collection("settings").updateOne(
+    const result = await db.collection("settings").updateOne(
       { key },
       {
         $set: {
@@ -67,6 +64,9 @@ export async function POST(request: NextRequest) {
       },
       { upsert: true }
     );
+    if (!result.acknowledged && !result.upsertedCount && !result.matchedCount && !result.modifiedCount) {
+      return NextResponse.json({ error: "Failed to persist settings" }, { status: 500 });
+    }
 
     
     // Retroactive update: re-evaluate TODAY's already-created attendance rows

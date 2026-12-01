@@ -12,7 +12,8 @@ export type AuditAction =
   | "update_status"
   | "reset_password"
   | "login_disabled"
-  | "login_enabled";
+  | "login_enabled"
+  | "settings_update";
 
 export interface CreateAuditLogInput {
   tenantId: string;
@@ -40,7 +41,7 @@ export async function recordAuditLog(input: CreateAuditLogInput): Promise<AuditL
     targetUserEmail: input.targetUserEmail,
     details: input.details,
     metadata: input.metadata || {},
-  } as any);
+  } as Omit<AuditLog, "id" | "createdAt" | "updatedAt">);
 }
 
 /**

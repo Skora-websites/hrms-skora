@@ -4,7 +4,7 @@ import { verifyCookieValue } from "@/lib/edge-cookies";
 // ── Forced-password-change fence (DB-backed, cached) ────────────────────
 // The signed `must_change_password` cookie is the fast path, but it can be
 // deleted client-side. When it is missing, the middleware asks the Node
-// runtime (which can reach MongoDB) whether the session still requires the
+// runtime (which can reach the database) whether the session still requires the
 // change. Results are cached per-session for 60s to avoid a DB roundtrip on
 // every navigation.
 const fenceCache = new Map<string, { required: boolean; at: number }>();
@@ -51,7 +51,7 @@ function dashboardFor(role: string | undefined): string {
 // ── Role-staleness gate ───────────────────────────────────
 // The signed `user_role` cookie routes dashboards without a DB round-trip,
 // but it goes stale when the CEO changes the user's role mid-session (the
-// role action in PATCH /api/hrm/v2/users only updates MongoDB). A stale
+// role action in PATCH /api/hrm/v2/users only updates the database). A stale
 // cookie sends the user to their OLD dashboard where every manager/HR API
 // call 403s. When a protected route's required role disagrees with the
 // cookie role, we ask the Node runtime (DB-fresh, 60s per-session cache)

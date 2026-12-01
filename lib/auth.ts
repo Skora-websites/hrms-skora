@@ -6,6 +6,10 @@ import { normalizeRoleStrict } from "./role-utils";
 import { ObjectId } from "./db/mysql";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
+// Signed-cookie helpers live in lib/edge-cookies.ts (pure Web Crypto, no
+// Node built-ins) so the Edge middleware can import them without pulling
+// MongoDB/dns into the Edge runtime. Re-exported below for API-route callers.
+import { signCookieValue, verifyCookieValue } from "./edge-cookies";
 
 async function getDbWithTimeout(): Promise<Awaited<ReturnType<typeof getDb>>> {
   const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 9000));
@@ -33,6 +37,7 @@ export interface Session {
     phone?: string | null;
     emergencyContact?: string | null;
     bankAccount?: string | null;
+    mustChangePassword?: boolean;
   } | null;
 }
 
@@ -83,6 +88,7 @@ export async function auth(): Promise<Session> {
         phone: user.phone || null,
         emergencyContact: user.emergencyContact || null,
         bankAccount: user.bankAccount || null,
+        mustChangePassword: user.mustChangePassword || false,
       },
     };
   } catch {
@@ -144,7 +150,7 @@ export async function signInWithMongo(
     email: user.email,
     role: normalizeRoleStrict(user.role),
     displayName: user.displayName || user.firstName || email,
-    mustChangePassword: (user as any).mustChangePassword === true,
+    mustChangePassword: user.mustChangePassword === true,
   };
 }
 
@@ -168,8 +174,4 @@ export async function isSubmittedAdminAuthenticated(): Promise<boolean> {
   return Boolean(cookieStore.get("admin_session")?.value);
 }
 
-// Signed-cookie helpers live in lib/edge-cookies.ts (pure Web Crypto, no
-// Node built-ins) so the Edge middleware can import them without pulling
-// MongoDB/dns into the Edge runtime. Re-exported here for API-route callers.
-import { signCookieValue, verifyCookieValue } from "./edge-cookies";
 export { signCookieValue, verifyCookieValue };

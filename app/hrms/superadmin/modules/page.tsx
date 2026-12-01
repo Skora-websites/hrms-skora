@@ -31,6 +31,17 @@ export default function SuperAdminModulesPage() {
     loadTenants();
   }, []);
 
+  // PWA: Track when user returns to refresh data
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        loadTenants(); // reload on visibility return
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, []);
+
   const loadTenants = async () => {
     setLoading(true);
     try {

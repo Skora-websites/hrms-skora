@@ -18,18 +18,26 @@ jobs:
     runs-on: ubuntu-latest
 
     services:
-      mongodb:
-        image: mongo:7
+      mysql:
+        image: mysql:8
         ports:
-          - 27017:27017
+          - 3306:3306
+        env:
+          MYSQL_ROOT_PASSWORD: rootpass
+          MYSQL_DATABASE: hrms-ci
         options: >-
-          --health-cmd "mongosh --eval 'db.adminCommand(\"ping\")'"
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -prootpass"
           --health-interval 10s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 10
 
     env:
-      MONGODB_URI: mongodb://localhost:27017/hrms-ci?tls=false
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: rootpass
+      MYSQL_DATABASE: hrms-ci
+      SESSION_BACKEND: mysql
       NEXT_PUBLIC_SITE_URL: http://localhost:3000
       # E2E hook: welcome emails advertise this fixed password so the suite
       # can complete the invite lifecycle (no inbox in CI). CI-only.
@@ -66,7 +74,7 @@ jobs:
           for i in $(seq 1 60); do
             code=$(curl -s -o /dev/null -w "%{http_code}" -m 10 http://localhost:3000/api/health || echo "000")
             if [ "$code" = "200" ]; then
-              echo "Production server is up and MongoDB reachable (health -> 200)"
+              echo "Production server is up and MySQL reachable (health -> 200)"
               exit 0
             fi
             sleep 2

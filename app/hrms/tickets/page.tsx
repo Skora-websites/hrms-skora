@@ -6,24 +6,18 @@ import {
   Search,
   Plus,
   MessageSquare,
-  Clock,
   CheckCircle2,
   AlertCircle,
   Paperclip,
   Send,
   Lock,
   ArrowRightLeft,
-  ChevronRight,
-  Filter,
   User,
   Building,
   RefreshCw,
   Loader2,
-  FileText,
   X,
-  Shield,
   Tag,
-  Check,
   Download,
   ArrowLeft,
 } from "lucide-react";
@@ -60,8 +54,12 @@ export default function TicketsWorkspacePage() {
   const [newPriority, setNewPriority] = useState<TicketPriority>("medium");
   const [newDepartment, setNewDepartment] = useState("IT");
   const [submitting, setSubmitting] = useState(false);
-  const [newAttachments, setNewAttachments] = useState<any[]>([]);
-  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [modalAttachments, setModalAttachments] = useState<Array<{ url: string; name: string; type?: string }>>([]);
+  const [modalUploading, setModalUploading] = useState(false);
+
+  // Reply attachments state (separate from new-ticket modal)
+  const [replyAttachments, setReplyAttachments] = useState<Array<{ url: string; name: string; type?: string }>>([]);
+  const [replyUploading, setReplyUploading] = useState(false);
 
   // Reply Form State
   const [replyText, setReplyText] = useState("");
@@ -80,6 +78,7 @@ export default function TicketsWorkspacePage() {
 
   const commentsEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const modalFileInputRef = useRef<HTMLInputElement>(null);
 
   const showToast = (text: string, type: "success" | "error" = "success") => {
     setToast({ text, type });
@@ -128,13 +127,14 @@ export default function TicketsWorkspacePage() {
   }, [statusFilter, priorityFilter, activeTab, search, selectedTicket]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional fetch-on-filter-change
     loadTickets();
-  }, [statusFilter, priorityFilter, activeTab]);
+  }, [statusFilter, priorityFilter, activeTab, loadTickets]);
 
   // 3. Load Comments for Selected Ticket
   useEffect(() => {
     if (!selectedTicket?.id) {
-      setComments([]);
+      setComments([]); // eslint-disable-line react-hooks/set-state-in-effect -- reset on deselect
       return;
     }
 
@@ -154,11 +154,19 @@ export default function TicketsWorkspacePage() {
   }, [comments]);
 
   // Handle File Upload
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const uploadTicketFile = async (
+    file: File,
+    setUploading: (v: boolean) => void,
+    setAttachments: React.Dispatch<React.SetStateAction<Array<{ url: string; name: string; type?: string }>>>,
+    inputRef: React.RefObject<HTMLInputElement | null>
+  ) => {
+    if (file.size > 10 * 1024 * 1024) {
+      showToast("File size exceeds 10MB limit", "error");
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
 
-    setUploadingAttachment(true);
+    setUploading(true);
     try {
       const fd = new FormData();
       fd.append("file", file);
@@ -170,7 +178,7 @@ export default function TicketsWorkspacePage() {
 
       const json = await res.json();
       if (res.ok && json.file) {
-        setNewAttachments((prev) => [...prev, json.file]);
+        setAttachments((prev) => [...prev, json.file]);
         showToast(`Uploaded ${file.name}`);
       } else {
         showToast(json.error || "Upload failed", "error");
@@ -178,9 +186,21 @@ export default function TicketsWorkspacePage() {
     } catch {
       showToast("File upload failed", "error");
     } finally {
-      setUploadingAttachment(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = "";
     }
+  };
+
+  const handleReplyFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await uploadTicketFile(file, setReplyUploading, setReplyAttachments, fileInputRef);
+  };
+
+  const handleModalFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await uploadTicketFile(file, setModalUploading, setModalAttachments, modalFileInputRef);
   };
 
   // Create Ticket
@@ -199,7 +219,7 @@ export default function TicketsWorkspacePage() {
           category: newCategory,
           priority: newPriority,
           department: newDepartment,
-          attachments: newAttachments,
+          attachments: modalAttachments,
         }),
       });
 
@@ -209,7 +229,7 @@ export default function TicketsWorkspacePage() {
         setShowNewModal(false);
         setNewTitle("");
         setNewDescription("");
-        setNewAttachments([]);
+        setModalAttachments([]);
         await loadTickets();
         setSelectedTicket(json.data);
       } else {
@@ -224,7 +244,7 @@ export default function TicketsWorkspacePage() {
 
   // Send Reply or Internal Note
   const handleSendReply = async () => {
-    if (!selectedTicket || (!replyText.trim() && newAttachments.length === 0)) return;
+    if (!selectedTicket || (!replyText.trim() && replyAttachments.length === 0)) return;
 
     setSendingReply(true);
     try {
@@ -234,7 +254,7 @@ export default function TicketsWorkspacePage() {
         body: JSON.stringify({
           body: replyText,
           visibility: isInternalNote ? "internal" : "public",
-          attachments: newAttachments,
+          attachments: replyAttachments,
         }),
       });
 
@@ -242,7 +262,7 @@ export default function TicketsWorkspacePage() {
       if (res.ok && json.data) {
         setComments((prev) => [...prev, json.data]);
         setReplyText("");
-        setNewAttachments([]);
+        setReplyAttachments([]);
         loadTickets(true);
       } else {
         showToast(json.error || "Failed to post message", "error");
@@ -490,7 +510,7 @@ export default function TicketsWorkspacePage() {
             <div className="flex items-center gap-2">
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as any)}
+                onChange={(e) => setStatusFilter(e.target.value as TicketStatus | "all")}
                 className="flex-1 h-8 text-xs rounded-lg border border-border bg-background px-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
               >
                 <option value="all">All Statuses</option>
@@ -503,7 +523,7 @@ export default function TicketsWorkspacePage() {
 
               <select
                 value={priorityFilter}
-                onChange={(e) => setPriorityFilter(e.target.value as any)}
+                onChange={(e) => setPriorityFilter(e.target.value as TicketPriority | "all")}
                 className="flex-1 h-8 text-xs rounded-lg border border-border bg-background px-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
               >
                 <option value="all">All Priorities</option>
@@ -591,7 +611,7 @@ export default function TicketsWorkspacePage() {
                     {/* Status Dropdown */}
                     <select
                       value={selectedTicket.status}
-                      onChange={(e) => handleStatusChange(e.target.value as any)}
+                      onChange={(e) => handleStatusChange(e.target.value as TicketStatus)}
                       className="h-8 text-xs rounded-lg border border-border bg-background px-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-semibold"
                     >
                       <option value="open">Open</option>
@@ -804,32 +824,32 @@ export default function TicketsWorkspacePage() {
                     <input
                       ref={fileInputRef}
                       type="file"
-                      onChange={handleFileUpload}
+                      onChange={handleReplyFileUpload}
                       className="hidden"
                     />
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={uploadingAttachment}
+                      disabled={replyUploading}
                       onClick={() => fileInputRef.current?.click()}
                       className="text-xs h-7 px-2.5 flex items-center gap-1"
                     >
                       <Paperclip className="h-3 w-3" />
-                      <span>{uploadingAttachment ? "Uploading..." : "Attach File"}</span>
+                      <span>{replyUploading ? "Uploading..." : "Attach File"}</span>
                     </Button>
                   </div>
                 )}
 
                 {/* Staged Attachments */}
-                {newAttachments.length > 0 && (
+                {replyAttachments.length > 0 && (
                   <div className="flex flex-wrap gap-2 mb-2 p-2 rounded-lg bg-muted/40 border border-border">
-                    {newAttachments.map((att, i) => (
+                    {replyAttachments.map((att, i) => (
                       <span key={i} className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-background text-[11px] font-medium border border-border">
                         <Paperclip className="h-3 w-3 text-primary" />
                         <span className="truncate max-w-[150px]">{att.name}</span>
                         <button
                           type="button"
-                          onClick={() => setNewAttachments((prev) => prev.filter((_, idx) => idx !== i))}
+                          onClick={() => setReplyAttachments((prev) => prev.filter((_, idx) => idx !== i))}
                           className="hover:text-rose-500"
                         >
                           <X className="h-3 w-3" />
@@ -855,7 +875,7 @@ export default function TicketsWorkspacePage() {
                   />
                   <Button
                     size="sm"
-                    disabled={sendingReply || (!replyText.trim() && newAttachments.length === 0)}
+                    disabled={sendingReply || (!replyText.trim() && replyAttachments.length === 0)}
                     onClick={handleSendReply}
                     className="h-14 px-4 bg-primary text-primary-foreground font-semibold flex items-center gap-1.5"
                   >
@@ -887,7 +907,11 @@ export default function TicketsWorkspacePage() {
                 <h3 className="text-sm font-bold text-foreground">Raise New Support Ticket</h3>
               </div>
               <button
-                onClick={() => setShowNewModal(false)}
+                onClick={() => {
+                  setShowNewModal(false);
+                  setModalAttachments([]);
+                  if (modalFileInputRef.current) modalFileInputRef.current.value = "";
+                }}
                 className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
               >
                 <X className="h-4 w-4" />
@@ -951,7 +975,7 @@ export default function TicketsWorkspacePage() {
                   </label>
                   <select
                     value={newPriority}
-                    onChange={(e) => setNewPriority(e.target.value as any)}
+                    onChange={(e) => setNewPriority(e.target.value as TicketPriority)}
                     className="w-full h-9 text-xs rounded-lg border border-border bg-background px-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-semibold"
                   >
                     <option value="low">Low</option>
@@ -985,8 +1009,9 @@ export default function TicketsWorkspacePage() {
                   <input
                     type="file"
                     id="ticket-new-file"
-                    onChange={handleFileUpload}
+                    onChange={handleModalFileUpload}
                     className="hidden"
+                    ref={modalFileInputRef}
                   />
                   <label
                     htmlFor="ticket-new-file"
@@ -997,21 +1022,28 @@ export default function TicketsWorkspacePage() {
                   </label>
                 </div>
 
-                {newAttachments.length > 0 && (
+                {modalAttachments.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 p-2 rounded-lg bg-muted/40 border border-border">
-                    {newAttachments.map((att, i) => (
+                    {modalAttachments.map((att, i) => (
                       <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-background text-[11px] border border-border">
                         <Paperclip className="h-3 w-3 text-primary" />
                         <span className="truncate max-w-[160px]">{att.name}</span>
                         <button
                           type="button"
-                          onClick={() => setNewAttachments((prev) => prev.filter((_, idx) => idx !== i))}
+                          onClick={() => setModalAttachments((prev) => prev.filter((_, idx) => idx !== i))}
                           className="hover:text-rose-500"
                         >
                           <X className="h-3 w-3" />
                         </button>
                       </span>
                     ))}
+                  </div>
+                )}
+
+                {modalUploading && (
+                  <div className="flex items-center gap-1.5 px-3 py-1 rounded bg-primary/10 text-primary text-[10px]">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Uploading…</span>
                   </div>
                 )}
               </div>
@@ -1021,7 +1053,11 @@ export default function TicketsWorkspacePage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setShowNewModal(false)}
+                  onClick={() => {
+                    setShowNewModal(false);
+                    setModalAttachments([]);
+                    if (modalFileInputRef.current) modalFileInputRef.current.value = "";
+                  }}
                   className="text-xs"
                 >
                   Cancel
@@ -1085,7 +1121,7 @@ export default function TicketsWorkspacePage() {
                 </label>
                 <select
                   value={transferDirection}
-                  onChange={(e) => setTransferDirection(e.target.value as any)}
+                  onChange={(e) => setTransferDirection(e.target.value as "manager" | "it_head")}
                   className="w-full h-9 text-xs rounded-lg border border-border bg-background px-3 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                 >
                   <option value="manager">Route to Department Manager for Assignment</option>

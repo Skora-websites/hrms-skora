@@ -100,15 +100,15 @@ Next.js App Router  ──  middleware.ts (Edge: session fencing per role)
 
 ```bash
 npm install
-npm run dev            # http://localhost:3000
+npm run dev            # http://localhost:3010
 
 # Full verification (CI jaisa):
 node scripts/seed-test-accounts.js
 npx next build
-E2E_TEST_PASSWORD=E2e-Temp-9931 npm run test:e2e
+npm run test
 ```
 
-**229-test e2e suite** production server ke against chalta hai (`__tests__/`): leave lifecycle, attendance rules, onboarding flow, audit regressions, cross-dashboard permissions.
+**Test suite** production server / local server ke against configured hai (`__tests__/`, Vitest): leave lifecycle, attendance rules, onboarding flow, audit regressions, cross-dashboard permissions. `npm test` runs `vitest run --passWithNoTests`.
 
 ### Demo accounts (seed script se)
 
@@ -131,5 +131,6 @@ node scripts/seed-demo-data.js            # demo manager/employees + leave balan
 ## 7. Deployment
 
 - **Vercel** — `main` branch → production (`hrms-skora.vercel.app`); CLI se manual: `npx vercel deploy --prod --yes`
-- **GitHub Actions CI** (`.github/workflows/ci.yml`) — har push/PR pe: typecheck → lint → seed → build → start server → 229 e2e tests
-- Env vars Vercel project settings mein set hain (`MONGODB_URI`, `HRMS_ACCOUNT_ROLES_JSON`, SMTP, etc.)
+- **GitHub Actions CI** (`.github/workflows/ci.yml`) — har push/PR pe: typecheck → lint → seed → build → start server → tests
+- Env vars Vercel project settings mein set hain (`MYSQL_HOST`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE`, `HRMS_ACCOUNT_ROLES_JSON`, SMTP, etc.)
+- `package.json` scripts: `dev`, `build`, `start`, `cron`, `db:migrate`, `db:migrate:status`, `db:migrate:create`, `lint`, `test`

@@ -18,6 +18,17 @@ export default function SuperAdminSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  // PWA: Track when user returns to refresh settings
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        // Could trigger settings refresh here if needed
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, []);
+
   // Platform security
   const [sessionTimeout, setSessionTimeout] = useState(480); // minutes
   const [passwordMinLength, setPasswordMinLength] = useState(8);
