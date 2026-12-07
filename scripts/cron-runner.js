@@ -25,7 +25,16 @@ for (const arg of args) {
   }
 }
 
-const CRON_SECRET = process.env.CRON_SECRET || "skora-hrms-cron-secret-2026";
+// Fail-closed: the secret must come from the environment. Never hardcode a
+// default here — the cron route rejects secret auth when CRON_SECRET is unset.
+const CRON_SECRET = process.env.CRON_SECRET;
+if (!CRON_SECRET) {
+  console.error(
+    "[aaPanel Cron] CRON_SECRET is not set. Refusing to dispatch. " +
+      "Set it in .env.local / the aaPanel task environment."
+  );
+  process.exit(1);
+}
 const PORT = process.env.PORT || 3010;
 const HOST = process.env.APP_HOST || "127.0.0.1";
 
