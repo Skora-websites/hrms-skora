@@ -73,6 +73,7 @@ export function useApiData<T>(
   }, [url, options?.fallback]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchData();
     return () => {
       abortRef.current?.abort();
@@ -87,6 +88,4 @@ export function useApiData<T>(
 /**
  * Hook to fetch dashboard stats from the API.
  */
-export function useDashboardStats() {
-  return useApiData<import("@/types").DashboardStats>("/api/dashboard/stats");
-}
+

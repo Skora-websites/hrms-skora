@@ -1,6 +1,6 @@
 
 // ══════════════════════════════════════════════════════════════════
-// Navigation Items (CRM + HRM)
+// Navigation Items (HRM)
 // ══════════════════════════════════════════════════════════════════
 
 export interface NavItem {
@@ -10,18 +10,18 @@ export interface NavItem {
   group: NavGroup;
 }
 
-export type NavGroup = "overview" | "hrm" | "operations" | "lifecycle" | "crm" | "system";
+export type NavGroup = "overview" | "hrm" | "operations" | "lifecycle" | "governance" | "system";
 
 export const NAV_GROUPS: Record<NavGroup, string> = {
   overview: "Overview",
   hrm: "HR Management",
   operations: "Operations",
   lifecycle: "Employee Lifecycle",
-  crm: "CRM",
+  governance: "Reports & Analytics",
   system: "System",
 };
 
-export const NAV_GROUP_ORDER: NavGroup[] = ["overview", "hrm", "operations", "lifecycle", "crm", "system"];
+export const NAV_GROUP_ORDER: NavGroup[] = ["overview", "hrm", "operations", "lifecycle", "governance", "system"];
 
 /**
  * Groups that should render as expandable/collapsible sub-menus.
@@ -48,15 +48,15 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Exit Mgmt", href: "/hrms/exit", icon: "LogOut", group: "lifecycle" },
   { title: "Holidays", href: "/hrms/holidays", icon: "Sun", group: "lifecycle" },
   { title: "Probation", href: "/hrms/probation", icon: "ClipboardList", group: "lifecycle" },
-  // ── CRM / Reports ──
-  { title: "Reports", href: "/hrms/reports", icon: "BarChart3", group: "crm" },
+  // ── Reports & Analytics ──
+  { title: "Reports", href: "/hrms/reports", icon: "BarChart3", group: "governance" },
   { title: "Recruitment", href: "/hrms/recruitment", icon: "UserCheck", group: "hrm" },
   { title: "Performance", href: "/hrms/performance", icon: "TrendingUp", group: "hrm" },
   { title: "Tasks", href: "/hrms/tasks", icon: "ClipboardList", group: "hrm" },
   { title: "Tickets", href: "/hrms/tickets", icon: "MessageSquare", group: "hrm" },
   { title: "Assessments", href: "/hrms/tests", icon: "GraduationCap", group: "hrm" },
   // ── System ──
-  { title: "Automation", href: "/hrms/workflow", icon: "Zap", group: "system" },
+  { title: "Automation", href: "/hrms/workflow", icon: "Zap", group: "governance" },
   { title: "Settings", href: "/hrms/settings", icon: "Settings", group: "system" },
 ];
 
@@ -72,7 +72,7 @@ export const NAV_ITEMS_BY_ROLE: Record<string, NavItem[]> = {
     { title: "Leave Policies", href: "/hrms/hr-admin/leave-policies", icon: "CalendarDays", group: "hrm" },
     { title: "Kudos Wall", href: "/hrms/engage/kudos", icon: "Sparkles", group: "operations" },
     { title: "Audit Logs", href: "/hrms/superadmin/audit-logs", icon: "FileText", group: "system" },
-    { title: "Automation", href: "/hrms/workflow", icon: "Zap", group: "system" },
+    { title: "Automation", href: "/hrms/workflow", icon: "Zap", group: "governance" },
     { title: "Settings", href: "/hrms/superadmin/settings", icon: "Settings", group: "system" },
   ],
   hr_admin: [
@@ -84,7 +84,7 @@ export const NAV_ITEMS_BY_ROLE: Record<string, NavItem[]> = {
     { title: "Leave Policies", href: "/hrms/hr-admin/leave-policies", icon: "CalendarDays", group: "hrm" },
     { title: "Onboarding", href: "/hrms/hr-admin/onboarding", icon: "UserCheck", group: "lifecycle" },
     { title: "Kudos Wall", href: "/hrms/engage/kudos", icon: "Sparkles", group: "operations" },
-    { title: "Automation", href: "/hrms/workflow", icon: "Zap", group: "system" },
+    { title: "Automation", href: "/hrms/workflow", icon: "Zap", group: "governance" },
     { title: "Settings", href: "/hrms/hr-admin/settings", icon: "Settings", group: "system" },
   ],
   admin: [
@@ -135,7 +135,7 @@ export const NAV_ITEMS_BY_ROLE: Record<string, NavItem[]> = {
     { title: "Expense Desk", href: "/hrms/hr-admin/expenses", icon: "Receipt", group: "hrm" },
     { title: "Salary Advance", href: "/hrms/employee/salary-advance", icon: "CreditCard", group: "hrm" },
     { title: "Exit Settlements", href: "/hrms/exit", icon: "LogOut", group: "lifecycle" },
-    { title: "Reports", href: "/hrms/reports", icon: "BarChart3", group: "crm" },
+    { title: "Reports", href: "/hrms/reports", icon: "BarChart3", group: "governance" },
     { title: "Documents", href: "/hrms/documents", icon: "FileText", group: "operations" },
     { title: "Settings", href: "/hrms/hr-admin/settings", icon: "Settings", group: "system" },
   ],
@@ -153,7 +153,7 @@ export const NAV_ITEMS_BY_ROLE: Record<string, NavItem[]> = {
     { title: "Attendance", href: "/hrms/attendance", icon: "Clock", group: "hrm" },
     { title: "Leaves", href: "/hrms/leaves", icon: "CalendarDays", group: "hrm" },
     { title: "Payroll", href: "/hrms/payroll", icon: "DollarSign", group: "hrm" },
-    { title: "Reports", href: "/hrms/reports", icon: "BarChart3", group: "crm" },
+    { title: "Reports", href: "/hrms/reports", icon: "BarChart3", group: "governance" },
   ],
   team_lead: [
     { title: "Team Overview", href: "/hrms/manager", icon: "LayoutDashboard", group: "overview" },
