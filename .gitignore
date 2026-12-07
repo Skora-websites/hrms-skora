@@ -10,7 +10,8 @@
 
 # Testing & Coverage
 /coverage
-__tests__/
+# Test suites are tracked since 2026-12-07 (Phase 7): they gate CI.
+# __tests__/
 
 # Next.js Build Artifacts
 /.next/
