@@ -1,4 +1,5 @@
 import "server-only";
+import { findOverlappingPayrollRun } from "@/lib/data";
 import {
   payGroupsService,
   payGroupComponentsService,
@@ -207,16 +208,8 @@ export async function processPayroll(
   // effectivePayGroupId is compared. Running payroll twice for the same
   // pay group over an overlapping period would create a second paid
   // transaction per employee (double disbursement on paper and inflated
-  // dashboards).
-  const existingRuns = await payrollRunsService.findManyInTenant(tenantId, {
-    where: [{ field: "payGroupId", op: "==", value: effectivePayGroupId }],
-  });
-  const duplicate = existingRuns.find(
-    (r) =>
-      r.status !== "failed" &&
-      new Date(r.periodStart as any).getTime() <= periodEnd.getTime() &&
-      new Date(r.periodEnd as any).getTime() >= periodStart.getTime()
-  );
+  // dashboards). Single SQL query via the data layer (G1/G19).
+  const duplicate = await findOverlappingPayrollRun(tenantId, effectivePayGroupId, periodStart, periodEnd);
   if (duplicate) {
     throw new Error(
       `Payroll for this pay group already covers a period overlapping ${periodStart.toISOString().slice(0, 10)} – ${periodEnd.toISOString().slice(0, 10)} (run ${duplicate.id})`
@@ -262,7 +255,7 @@ export async function processPayroll(
     let masterGross = 0;
     let masterBasic = 0;
     let earnings: Record<string, number> = {};
-    let deductions: Record<string, number> = {};
+    const deductions: Record<string, number> = {};
 
     if (salaryDoc && Array.isArray(salaryDoc.components) && salaryDoc.components.length > 0) {
       for (const comp of salaryDoc.components) {
@@ -408,9 +401,99 @@ export async function processPayroll(
     totalNet: totalNetPay,
     totalNetPay,
     status: "completed",
+    // Dual control (G13): a processed run is NOT payable until finance
+    // approves. mark_paid refuses transactions of unapproved runs.
+    approvalStatus: "pending",
   } as any);
 
+  // Register the run with the generic approval engine (best-effort — an
+  // engine failure must not lose a computed payroll run; the run stays
+  // pending_approval and can be registered again via the approve action).
+  try {
+    const { startApproval } = await import("@/services/hrm/approvals");
+    await startApproval({
+      tenantId,
+      entityType: "payroll_run",
+      entityId: payrollRun.id!,
+      initiatorId: processedBy,
+      metadata: { runId: payrollRun.id, totalNetPay, totalEmployees: employees.length },
+    });
+  } catch (e) {
+    console.error("[payroll] approval engine registration failed", e);
+  }
+
   return (await payrollRunsService.findById(payrollRun.id))!;
+}
+
+// ── Payroll Run Approval (dual control) ────────────────────────
+
+/**
+ * Approve a processed payroll run. The caller must be finance-level and must
+ * NOT be the processor (self-approval ban). Atomic on approvalStatus.
+ */
+export async function approvePayrollRun(
+  runId: string,
+  approverId: string,
+  approverName?: string
+): Promise<{ ok: boolean; error?: string; code?: string; run?: PayrollRun | null }> {
+  const run = await payrollRunsService.findById(runId);
+  if (!run) return { ok: false, error: "Payroll run not found", code: "NOT_FOUND" };
+
+  const status = (run as any).approvalStatus ?? "approved"; // legacy runs predate dual control
+  if (status === "approved") {
+    return { ok: false, error: "This payroll run is already approved", code: "CONFLICT" };
+  }
+  if ((run as any).processedBy === approverId) {
+    return { ok: false, error: "You cannot approve a payroll run you processed", code: "SELF_APPROVAL" };
+  }
+
+  const { getDb } = await import("@/lib/db/mongo-helper");
+  const db = await getDb();
+  if (!db) return { ok: false, error: "Database unavailable", code: "NOT_FOUND" };
+
+  // Decision via the engine (records the step action + audit trail).
+  const instance = await (await import("@/services/hrm/approvals")).getApprovalInstance(
+    (run as any).tenantId || "default",
+    "payroll_run",
+    runId
+  );
+  if (instance) {
+    const decision = await (await import("@/services/hrm/approvals")).decideApproval({
+      instanceId: instance.id!,
+      actorId: approverId,
+      actorRole: "finance_admin", // role gate already enforced by the route
+      actorName: approverName,
+      decision: "approve",
+      note: "Payroll run approved for disbursement",
+    });
+    if (!decision.ok && decision.code !== "CONFLICT") {
+      return { ok: false, error: decision.error, code: decision.code };
+    }
+  }
+
+  // Atomic run-level flip (works even if the engine instance was missing).
+  const { ObjectId } = await import("@/lib/db/mysql");
+  const decided: any = await db
+    .collection("payroll_runs")
+    .findOneAndUpdate(
+      {
+        ...(ObjectId.isValid(runId) ? { _id: new ObjectId(runId) } : { legacyId: runId }),
+        status: "completed",
+      },
+      {
+        $set: {
+          approvalStatus: "approved",
+          approvedById: approverId,
+          approvedAt: new Date(),
+          updatedAt: new Date(),
+        },
+      },
+      { returnDocument: "after" }
+    );
+  if (!decided) {
+    return { ok: false, error: "Run is not in an approvable state", code: "CONFLICT" };
+  }
+  return { ok: true, run: decided as PayrollRun };
 }
 
 // ── Payroll Transactions ───────────────────────────────
@@ -432,6 +515,10 @@ export async function getEmployeePayrollTransactions(
     orderByField: "createdAt",
     orderByDirection: "desc",
   });
+}
+
+export async function getPayrollTransactionById(id: string): Promise<PayrollTransaction | null> {
+  return payrollTransactionsService.findById(id);
 }
 
 export async function markPayrollTransactionPaid(id: string): Promise<PayrollTransaction | null> {

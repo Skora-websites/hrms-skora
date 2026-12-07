@@ -16,6 +16,7 @@ import {
 } from "@/services/hrm/leave";
 import { requireAuth, isErrorResponse } from "@/lib/api-auth";
 import { leaveApplySchema, leaveDecisionSchema, parseValidated } from "@/lib/validations";
+import { isDirectReport } from "@/lib/reporting-line";
 import { getDb } from "@/lib/db/mongo-helper";
 import { ObjectId } from "@/lib/db/mysql";
 
@@ -42,22 +43,9 @@ async function notifyUser(userId: string, title: string, body: string) {
 }
 
 /** Resolve the manager-of relationship for scoping approvals. */
-async function isDirectReport(managerId: string, employeeId: string): Promise<boolean> {
-  try {
-    const db = await getDb();
-    if (!db) return false;
-    const employee = await db.collection("users").findOne({ _id: new ObjectId(employeeId) });
-    const rm = (employee as any)?.reportingManager;
-    if (!rm) return false;
-    // reportingManager stores either the manager's ObjectId or the manager's
-    // display name (CEO assigns via dropdown). Accept either representation.
-    if (rm === managerId) return true;
-    const manager = await db.collection("users").findOne({ _id: new ObjectId(managerId) });
-    return !!manager && rm === (manager as any).displayName;
-  } catch {
-    return false;
-  }
-}
+// Canonical id-first matching lives in lib/reporting-line.ts (migration 0004).
+// Legacy displayName fallback remains until scripts/backfill-reporting-manager.js
+// has run on this deployment.
 
 export async function GET(request: NextRequest) {
   try {
@@ -144,9 +132,34 @@ export async function GET(request: NextRequest) {
 }
 
 /** Keep only the manager's own requests and those of direct reports. */
+// Resolved with ONE query over the team's user ids (canonical
+// reportingManagerId + legacy columns) instead of an isDirectReport lookup
+// per request row (N+1).
 async function filterForManager(requests: any[], managerId: string): Promise<any[]> {
+  let allowedIds: Set<string> | null = null;
+  try {
+    const db = await getDb();
+    if (db) {
+      const me = await db.collection("users").findOne({ _id: new ObjectId(managerId) });
+      const myName = (me as any)?.displayName || "";
+      const reports = await db.collection("users").find({
+        $or: [
+          { reportingManagerId: managerId },
+          { reportingManager: managerId },
+          ...(myName ? [{ reportingManager: myName }] : []),
+        ],
+      }).project({ _id: 1 }).toArray();
+      allowedIds = new Set([managerId, ...(reports as any[]).map((u) => String(u._id))]);
+    }
+  } catch {
+    allowedIds = null; // fall back to per-row lookup below
+  }
   const result: any[] = [];
   for (const r of requests) {
+    if (allowedIds) {
+      if (allowedIds.has(String(r.userId))) result.push(r);
+      continue;
+    }
     if (r.userId === managerId) {
       result.push(r);
       continue;

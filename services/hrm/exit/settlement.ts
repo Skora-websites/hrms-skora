@@ -6,9 +6,12 @@ import {
   salaryAdvancesService,
 } from "@/lib/hrm/firestore";
 import { getLeaveBalances } from "@/services/hrm/leave";
-import { getAssignments } from "@/services/hrm/assets";
+import { getAssignments, getAssetById, getAssetCategories } from "@/services/hrm/assets";
 import { triggerWorkflowEvent } from "@/services/hrm/workflow";
-import type { ExitSettlement } from "@/types";
+import type { ExitSettlement, AssetCategory } from "@/types";
+
+/** Flat fallback when an asset category has no configured write-off value. */
+const DEFAULT_ASSET_WRITE_OFF_VALUE = 5000;
 
 // ══════════════════════════════════════════════════════════════════
 // Full & Final (F&F) Settlement Service
@@ -45,6 +48,13 @@ export interface FnFCalculationResult {
   totalDeductions: number;
   // Net & Clearances
   netSettlementAmount: number;
+  /** Per-asset write-off breakdown backing unreturnedAssetDeduction. */
+  unreturnedAssetDetails: Array<{
+    assetId: string;
+    assetName: string;
+    category: string;
+    writeOffValue: number;
+  }>;
   assetClearanceComplete: boolean;
   departmentClearanceComplete: boolean;
   financeClearanceComplete: boolean;
@@ -145,7 +155,41 @@ export async function calculateFnFSettlement(
     (a) => (a.status === "active" || (a as any).status === "assigned") && !a.returnedDate
   );
   const assetClearanceComplete = unreturnedAssets.length === 0;
-  const unreturnedAssetDeduction = overrides?.unreturnedAssetDeduction ?? (unreturnedAssets.length > 0 ? unreturnedAssets.length * 5000 : 0);
+
+  // Per-asset-category write-off values (G: replaces the flat Rs 5,000).
+  // Each asset category may define `writeOffValue` (INR); unlisted categories
+  // fall back to DEFAULT_ASSET_WRITE_OFF_VALUE. Per-asset breakdown rides in
+  // the result so the settlement letter shows what was deducted for what.
+  const assetBreakdown: Array<{
+    assetId: string;
+    assetName: string;
+    category: string;
+    writeOffValue: number;
+  }> = [];
+  if (unreturnedAssets.length > 0) {
+    const categories = await getAssetCategories(tenantId).catch(() => [] as AssetCategory[]);
+    const writeOffByCategory = new Map<string, number>();
+    for (const c of categories) {
+      const v = Number((c as any).writeOffValue);
+      if (Number.isFinite(v) && v >= 0) writeOffByCategory.set(c.name, v);
+    }
+    for (const assignment of unreturnedAssets) {
+      let assetName = "Company asset";
+      let categoryName = (assignment as any).categoryName || "";
+      try {
+        const asset = await getAssetById(assignment.assetId);
+        if (asset) {
+          assetName = asset.name || assetName;
+          categoryName = (asset as any).categoryName || categoryName;
+        }
+      } catch {
+        // Deduction falls back to category/flat default if the asset vanished.
+      }
+      const writeOffValue = writeOffByCategory.get(categoryName) ?? DEFAULT_ASSET_WRITE_OFF_VALUE;
+      assetBreakdown.push({ assetId: assignment.assetId, assetName, category: categoryName || "Uncategorized", writeOffValue });
+    }
+  }
+  const unreturnedAssetDeduction = overrides?.unreturnedAssetDeduction ?? assetBreakdown.reduce((sum, a) => sum + a.writeOffValue, 0);
 
   const pendingAdvances = advances.filter((adv) => adv.status === "approved" || (adv as any).status === "disbursed");
   const loanOrAdvanceDeduction = pendingAdvances.reduce((sum, adv) => sum + (adv.requestedAmount || (adv as any).amount || 0), 0);
@@ -187,6 +231,7 @@ export async function calculateFnFSettlement(
     noticeRecoveryAmount,
     noticeRecoveryDailyRate,
     unreturnedAssetDeduction,
+    unreturnedAssetDetails: assetBreakdown,
     loanOrAdvanceDeduction,
     statutoryDeductions,
     totalDeductions,
@@ -207,6 +252,22 @@ export async function createExitSettlement(
     ...data,
     status: data.status || "draft",
   });
+
+  // Register with the approval engine (best-effort): chain is
+  // HR admin → finance. Disbursement is blocked until final approval.
+  try {
+    const { startApproval } = await import("@/services/hrm/approvals");
+    await startApproval({
+      tenantId,
+      entityType: "exit_settlement",
+      entityId: settlement.id!,
+      initiatorId: (data as any).createdBy || (data as any).initiatedBy || settlement.userId,
+      metadata: { settlementId: settlement.id, netSettlementAmount: (settlement as any).netSettlementAmount },
+    });
+    await exitSettlementsService.update(settlement.id!, { approvalStatus: "pending" } as any);
+  } catch (e) {
+    console.error("[exit] approval engine registration failed", e);
+  }
 
   return settlement;
 }
@@ -238,12 +299,82 @@ export async function updateExitSettlement(
   return exitSettlementsService.update(id, data);
 }
 
+/**
+ * Record one approval decision for a settlement via the generic engine
+ * (step 1: HR band, step 2: finance). When the engine reports the FINAL
+ * approval, the settlement's approvalStatus flips to approved and the
+ * settlement becomes disburseable. Self-approval and wrong-step actors are
+ * rejected by the engine.
+ */
+export async function approveExitSettlement(
+  id: string,
+  approverId: string,
+  actorRole: string,
+  decision: "approve" | "reject",
+  note?: string,
+  actorName?: string
+): Promise<{ ok: boolean; approvalStatus?: string; error?: string; code?: string }> {
+  const settlement = await exitSettlementsService.findById(id);
+  if (!settlement) return { ok: false, error: "Settlement record not found", code: "NOT_FOUND" };
+
+  const tenantId = (settlement as any).tenantId || "default";
+  const current = (settlement as any).approvalStatus;
+  if (current === "approved" || current === "rejected") {
+    return { ok: false, error: `This settlement was already ${current}`, code: "CONFLICT" };
+  }
+  if ((settlement as any).createdBy === approverId || (settlement as any).initiatedBy === approverId) {
+    return { ok: false, error: "You cannot approve a settlement you created", code: "SELF_APPROVAL" };
+  }
+
+  const { getApprovalInstance, decideApproval } = await import("@/services/hrm/approvals");
+  let instance = await getApprovalInstance(tenantId, "exit_settlement", id);
+  if (!instance) {
+    // Legacy settlement created before the engine — register now.
+    const { startApproval } = await import("@/services/hrm/approvals");
+    instance = await startApproval({ tenantId, entityType: "exit_settlement", entityId: id, initiatorId: (settlement as any).createdBy || settlement.userId });
+  }
+
+  const outcome = await decideApproval({
+    instanceId: instance.id!,
+    actorId: approverId,
+    actorRole,
+    actorName,
+    decision,
+    note,
+  });
+  if (!outcome.ok) {
+    return { ok: false, error: outcome.error, code: outcome.code };
+  }
+
+  if (outcome.status === "approved") {
+    await exitSettlementsService.update(id, {
+      approvalStatus: "approved",
+      approvedById: approverId,
+      approvedAt: new Date(),
+    } as any);
+  } else if (outcome.status === "rejected") {
+    await exitSettlementsService.update(id, { approvalStatus: "rejected" } as any);
+  }
+  return { ok: true, approvalStatus: outcome.status };
+}
+
 export async function disburseExitSettlement(
   id: string,
   settledBy: string
 ): Promise<ExitSettlement | null> {
   const settlement = await exitSettlementsService.findById(id);
   if (!settlement) return null;
+
+  // Dual control: a settlement awaiting (or rejected at) approval cannot be
+  // disbursed. Legacy settlements created before approvalStatus existed carry
+  // no field and remain disburseable.
+  const approvalStatus = (settlement as any).approvalStatus;
+  if (approvalStatus === "pending") {
+    throw new Error("Settlement is awaiting approval — disbursement is locked");
+  }
+  if (approvalStatus === "rejected") {
+    throw new Error("Settlement was rejected — disbursement is locked");
+  }
 
   const updated = await exitSettlementsService.update(id, {
     status: "disbursed",

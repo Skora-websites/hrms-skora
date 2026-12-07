@@ -220,11 +220,40 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ data: updated });
     }
 
+    if (action === "settlement_approve") {
+      // Dual control via the approval engine: step 1 HR band, step 2 finance.
+      // The engine enforces step authorization and the self-approval ban.
+      if (!body.id || !body.decision || !["approve", "reject"].includes(body.decision)) {
+        return NextResponse.json({ error: "id and decision ('approve'|'reject') are required" }, { status: 400 });
+      }
+      const { approveExitSettlement } = await import("@/services/hrm/exit/settlement");
+      const outcome = await approveExitSettlement(
+        String(body.id),
+        auth.userId,
+        auth.role,
+        body.decision,
+        body.note ? String(body.note) : undefined
+      );
+      if (!outcome.ok) {
+        const status = outcome.code === "CONFLICT" ? 409 : outcome.code === "SELF_APPROVAL" ? 403 : outcome.code === "NOT_FOUND" ? 404 : 400;
+        return NextResponse.json({ error: outcome.error }, { status });
+      }
+      return NextResponse.json({ data: { id: body.id, approvalStatus: outcome.approvalStatus } });
+    }
+
     if (action === "settlement_disburse") {
       if (!body.id) {
         return NextResponse.json({ error: "id is required" }, { status: 400 });
       }
-      const settled = await disburseExitSettlement(body.id, auth.userId);
+      let settled;
+      try {
+        settled = await disburseExitSettlement(body.id, auth.userId);
+      } catch (e: any) {
+        if (e?.message?.includes("locked")) {
+          return NextResponse.json({ error: e.message }, { status: 409 });
+        }
+        throw e;
+      }
       if (!settled) {
         return NextResponse.json({ error: "Settlement record not found" }, { status: 404 });
       }

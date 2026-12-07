@@ -17,6 +17,10 @@ async function isDirectReportOf(managerId: string, employeeId: string): Promise<
     const db = await getDb();
     if (!db) return false;
     const employee = await db.collection("users").findOne({ _id: new ObjectId(employeeId) });
+    if (!employee) return false;
+    // Canonical reportingManagerId first (migration 0004), then the legacy
+    // reportingManager column (id or display name) until backfill completes.
+    if ((employee as any)?.reportingManagerId === managerId) return true;
     return (employee as any)?.reportingManager === managerId;
   } catch {
     return false;

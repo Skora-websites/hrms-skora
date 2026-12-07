@@ -12,29 +12,15 @@ import {
   createDocumentTemplate,
 } from "@/services/hrm/documents";
 import { requireAuth, requireAdmin, isErrorResponse } from "@/lib/api-auth";
+import { isDirectReport } from "@/lib/reporting-line";
 import { getDb } from "@/lib/db/mongo-helper";
 import { ObjectId } from "@/lib/db/mysql";
 import { validateUpload } from "@/lib/upload-security";
 
 const HR_LEVEL_ROLES = new Set(["super_admin", "hr_admin", "admin"]);
-
-/** Managers may only act on their direct reports' documents. */
-async function isDirectReport(managerId: string, employeeId: string): Promise<boolean> {
-  try {
-    const db = await getDb();
-    if (!db) return false;
-    const employee = await db.collection("users").findOne({ _id: new ObjectId(employeeId) });
-    const rm = (employee as any)?.reportingManager;
-    if (!rm) return false;
-    // reportingManager stores either the manager's ObjectId or the manager's
-    // display name (CEO assigns via dropdown). Accept either representation.
-    if (rm === managerId) return true;
-    const manager = await db.collection("users").findOne({ _id: new ObjectId(managerId) });
-    return !!manager && rm === (manager as any).displayName;
-  } catch {
-    return false;
-  }
-}
+// Manager scoping uses the canonical reporting-line resolver
+// (lib/reporting-line.ts, migration 0004) — id-first with a legacy
+// displayName fallback until the backfill has run.
 
 export async function GET(request: NextRequest) {
   try {

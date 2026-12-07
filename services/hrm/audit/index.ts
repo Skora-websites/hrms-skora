@@ -13,15 +13,21 @@ export type AuditAction =
   | "reset_password"
   | "login_disabled"
   | "login_enabled"
-  | "settings_update";
+  | "settings_update"
+  | "approval_register"
+  | "approval_approve"
+  | "approval_reject"
+  | "payroll_approve";
 
 export interface CreateAuditLogInput {
   tenantId: string;
   action: AuditAction;
   performedById: string;
-  performedByName: string;
-  targetUserId: string;
-  targetUserEmail: string;
+  /** Optional: falls back to the actor id when the display name is unknown. */
+  performedByName?: string;
+  /** Optional: the affected user, when the action targets an account. */
+  targetUserId?: string;
+  targetUserEmail?: string;
   details: string;
   metadata?: Record<string, unknown>;
 }

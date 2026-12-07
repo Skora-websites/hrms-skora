@@ -20,7 +20,15 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
       const mgr = await db.collection("users").findOne({ _id: new ObjectId(auth.userId) });
       const dept = mgr?.department || mgr?.departmentName;
       const deptUsers = dept ? await db.collection("users").find({
-        $or: [{ department: dept }, { departmentName: dept }, { reportingManager: auth.userId }, ...(mgr?.displayName ? [{ reportingManager: mgr.displayName }] : [])],
+        // Canonical reportingManagerId first (migration 0004), then legacy
+        // reportingManager id/display-name matches until backfill completes.
+        $or: [
+          { department: dept },
+          { departmentName: dept },
+          { reportingManagerId: auth.userId },
+          { reportingManager: auth.userId },
+          ...(mgr?.displayName ? [{ reportingManager: mgr.displayName }] : []),
+        ],
       }).project({ _id: 1 }).toArray() : [];
       const allowedIds = new Set([auth.userId, ...deptUsers.map((u: any) => u._id.toString())]);
       rows = rows.filter((r: any) => allowedIds.has(String(r.userId)));

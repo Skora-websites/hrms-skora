@@ -10,6 +10,7 @@ import { sendPasswordResetEmail } from "@/lib/email";
 import type { OnboardingDetails } from "@/types";
 import crypto from "crypto";
 import { checkRateLimit, recordFailure, clearFailures, clientIp, type RateLimitOptions } from "@/lib/rate-limit";
+import { recordAuditLog } from "@/services/hrm/audit";
 import { validatePasswordPolicy } from "@/lib/password-policy";
 
 // Abuse guards: registration spam and password-reset email bombing.
@@ -232,6 +233,21 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
       const newHash = await bcrypt.hash(newPassword, 12);
       await hrmUsersService.update(resetUser.id, { passwordHash: newHash, mustChangePassword: false, passwordChangedAt: new Date() } as any);
       await db.collection("password_resets").deleteOne({ userId: resetUser.id, tenantId: "default" });
+      // S4/G18: a password reset means the old credential is considered
+      // compromised — revoke ALL live sessions. The requester is not
+      // authenticated, so there is no "keep this device" exception.
+      try {
+        await db.collection("sessions").deleteMany({ userId: resetUser.id });
+      } catch { /* best-effort */ }
+      await recordAuditLog({
+        tenantId: "default",
+        action: "reset_password",
+        performedById: resetUser.id,
+        performedByName: resetUser.displayName || resetEmail,
+        targetUserId: resetUser.id,
+        targetUserEmail: resetEmail,
+        details: "Password reset via forgot-password flow; all sessions revoked",
+      }).catch(() => undefined);
       return NextResponse.json({ data: { message: "Password has been reset successfully" } });
     }
 

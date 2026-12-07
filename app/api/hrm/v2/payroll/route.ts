@@ -175,9 +175,34 @@ export async function POST(request: NextRequest) {
         body.payGroupId,
         new Date(body.periodStart),
         new Date(body.periodEnd),
-        body.processedBy
+        // The processor is ALWAYS the authenticated caller — a client-supplied
+        // processedBy would let anyone launder attribution (and break the
+        // self-approval ban on the finance approval step).
+        auth.userId
       );
       return NextResponse.json({ data: result }, { status: 201 });
+    }
+
+    if (action === "approve_run") {
+      // Dual control (G13): only finance-level roles approve; the processor
+      // (any role) is banned from approving their own run inside the service.
+      const approverRoles = new Set(["finance_admin", "super_admin"]);
+      if (!approverRoles.has(auth.role)) {
+        return NextResponse.json(
+          { error: "Forbidden: payroll runs are approved by Finance or the CEO" },
+          { status: 403 }
+        );
+      }
+      if (!body.runId) {
+        return NextResponse.json({ error: "runId is required" }, { status: 400 });
+      }
+      const { approvePayrollRun } = await import("@/services/hrm/payroll");
+      const outcome = await approvePayrollRun(String(body.runId), auth.userId);
+      if (!outcome.ok) {
+        const status = outcome.code === "CONFLICT" ? 409 : outcome.code === "SELF_APPROVAL" ? 403 : outcome.code === "NOT_FOUND" ? 404 : 400;
+        return NextResponse.json({ error: outcome.error }, { status });
+      }
+      return NextResponse.json({ data: outcome.run }, { status: 200 });
     }
 
     if (type === "pay-group" || action === "create_pay_group") {
@@ -214,6 +239,21 @@ export async function PATCH(request: NextRequest) {
 
     let result;
     if (body.action === "mark_paid") {
+      // Dual control (G13): refuse disbursement while the run is still
+      // awaiting finance approval. Legacy runs (created before the
+      // approvalStatus field existed) carry no approvalStatus and stay payable.
+      const { getPayrollTransactionById, getPayrollRunById } = await import("@/services/hrm/payroll");
+      const txBefore = await getPayrollTransactionById(id);
+      if (txBefore?.payrollRunId) {
+        const runForTx = await getPayrollRunById(txBefore.payrollRunId);
+        if (runForTx && (runForTx as any).approvalStatus === "pending") {
+          return NextResponse.json(
+            { error: "This payroll run is awaiting finance approval — disbursement is locked" },
+            { status: 409 }
+          );
+        }
+      }
+
       // Mark a payroll transaction paid and email the payslip PDF to the
       // employee using the shared SMTP transport (best-effort).
       const tx = await markPayrollTransactionPaid(id);

@@ -11,6 +11,7 @@ import {
 import { requireAuth, requireAdmin, isErrorResponse } from "@/lib/api-auth";
 import { withErrorHandler, badRequest, notFound, forbidden } from "@/lib/api-handler";
 import { employeeCreateSchema, parseBody } from "@/lib/validations";
+import { isDirectReport, managerMatches } from "@/lib/reporting-line";
 import { getDb } from "@/lib/db/mongo-helper";
 import { ObjectId } from "@/lib/db/mysql";
 import bcrypt from "bcryptjs";
@@ -21,23 +22,9 @@ import { validatePasswordPolicy } from "@/lib/password-policy";
 // any manager create or remove accounts, so these are gated explicitly.
 const HR_LEVEL_ROLES = new Set(["super_admin", "hr_admin", "admin"]);
 
-/** Resolve the manager-of relationship for direct-report scoping. */
-async function isDirectReport(managerId: string, employeeId: string): Promise<boolean> {
-  try {
-    const db = await getDb();
-    if (!db) return false;
-    const employee = await db.collection("users").findOne({ _id: new ObjectId(employeeId) });
-    const rm = (employee as any)?.reportingManager;
-    if (!rm) return false;
-    // reportingManager stores either the manager's ObjectId or the manager's
-    // display name (CEO assigns via dropdown). Accept either representation.
-    if (rm === managerId) return true;
-    const manager = await db.collection("users").findOne({ _id: new ObjectId(managerId) });
-    return !!manager && rm === (manager as any).displayName;
-  } catch {
-    return false;
-  }
-}
+// Manager scoping uses the canonical reporting-line resolver
+// (lib/reporting-line.ts, migration 0004) — id-first with a legacy
+// displayName fallback until the backfill has run.
 
 /** Fields safe to return in list/detail reads and to accept on HR updates.
  *  Credential fields (passwordHash, legacy plaintext password) and statutory
@@ -133,15 +120,14 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
   let scopedEmployees = null;
   if (auth.role === "manager") {
     const all = await getEmployees(tenantId);
-    // reportingManager stores the manager's ObjectId OR display name
-    // (CEO-assigned dropdown), so match both representations.
+    // Manager scoping: canonical reportingManagerId first, legacy
+    // reportingManager (id or display name) until migration 0004 backfill.
     const me = await getEmployeeById(auth.userId);
     const myName = (me as any)?.displayName || "";
     scopedEmployees = all.filter(
       (e: any) =>
         e.id === auth.userId ||
-        e.reportingManager === auth.userId ||
-        (!!myName && e.reportingManager === myName)
+        managerMatches(e, auth.userId, myName)
     );
   }
 
@@ -314,7 +300,7 @@ export const PATCH = withErrorHandler(async (request: NextRequest) => {
   if (auth.role === "manager") {
     const target = await getEmployeeById(id);
     if (!target) return notFound("Employee not found");
-    if ((target as any).reportingManager !== auth.userId) {
+    if (!(await isDirectReport(auth.userId, id))) {
       return forbidden("You can only edit your direct reports");
     }
     // Managers must not touch role/status/employment fields.

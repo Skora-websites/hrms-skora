@@ -1,5 +1,6 @@
 import "server-only";
 import { calculateSandwichLeave } from "./sandwich";
+import { findOverlappingActiveLeave } from "@/lib/data";
 export { calculateSandwichLeave };
 export type { SandwichLeaveCalculationParams, SandwichLeaveResult, DayLeaveDetail } from "./sandwich";
 import {
@@ -12,6 +13,7 @@ import {
   overtimeRequestsService,
   overtimeTermsService,
 } from "@/lib/hrm/firestore";
+import { cached, invalidateCache } from "@/lib/cache/ttl";
 import type {
   LeavePlan,
   LeaveType,
@@ -55,11 +57,15 @@ export async function deleteLeavePlan(id: string): Promise<boolean> {
 // ── Leave Types ────────────────────────────────────────
 
 export async function getLeaveTypes(tenantId: string, planId?: string): Promise<LeaveType[]> {
-  const where = planId ? [{ field: "planId", op: "==" as const, value: planId }] : [];
-  return leaveTypesService.findManyInTenant(tenantId, {
-    where,
-    orderByField: "name",
-    orderByDirection: "asc",
+  // TTL cache (Phase 6): leave types change rarely and are read on every
+  // leave form load. Writes (create/update/delete type) invalidate below.
+  return cached(`leave-types:${tenantId}:${planId || "all"}`, 5 * 60_000, async () => {
+    const where = planId ? [{ field: "planId", op: "==" as const, value: planId }] : [];
+    return leaveTypesService.findManyInTenant(tenantId, {
+      where,
+      orderByField: "name",
+      orderByDirection: "asc",
+    });
   });
 }
 
@@ -68,15 +74,21 @@ export async function getLeaveTypeById(id: string): Promise<LeaveType | null> {
 }
 
 export async function createLeaveType(tenantId: string, data: Partial<LeaveType>): Promise<LeaveType> {
+  invalidateCache(`leave-types:${tenantId}`);
   return leaveTypesService.create({ ...data, tenantId } as any);
 }
 
 export async function updateLeaveType(id: string, data: Partial<LeaveType>): Promise<LeaveType | null> {
-  return leaveTypesService.update(id, data as any);
+  const updated = await leaveTypesService.update(id, data as any);
+  if (updated) invalidateCache(`leave-types:${(updated as any).tenantId || "default"}`);
+  return updated;
 }
 
 export async function deleteLeaveType(id: string): Promise<boolean> {
-  return leaveTypesService.delete(id);
+  const existing = await leaveTypesService.findById(id);
+  const ok = await leaveTypesService.delete(id);
+  if (ok) invalidateCache(`leave-types:${(existing as any)?.tenantId || "default"}`);
+  return ok;
 }
 
 // ── Leave Balances ─────────────────────────────────────
@@ -123,6 +135,7 @@ export async function allocateLeaveBalance(
     } as any);
 
     await leaveBalanceHistoryService.create({
+      tenantId,
       userId,
       leaveTypeId,
       changeType: "allocated",
@@ -149,6 +162,7 @@ export async function allocateLeaveBalance(
   } as any);
 
   await leaveBalanceHistoryService.create({
+    tenantId,
     userId,
     leaveTypeId,
     changeType: "allocated",
@@ -222,24 +236,18 @@ export async function applyLeave(
   // active (pending/approved) requests whose date ranges overlap —
   // a double-click or double-submit would otherwise deduct the balance
   // twice and create conflicting attendance records.
-  const overlappingStatuses = ["pending", "approved"] as const;
-  for (const st of overlappingStatuses) {
-    const active = await leaveRequestsService.findManyInTenant(tenantId, {
-      where: [
-        { field: "userId", op: "==" as const, value: data.userId },
-        { field: "status", op: "==" as const, value: st },
-      ],
-    });
-    const clash = active.find(
-      (r) =>
-        new Date(r.fromDate as any).getTime() <= data.toDate.getTime() &&
-        new Date(r.toDate as any).getTime() >= data.fromDate.getTime()
+  // Single SQL query via the data layer (G1/G19) — one indexed lookup
+  // replaces the old per-status full scans + in-memory comparison.
+  const clash = await findOverlappingActiveLeave(
+    tenantId,
+    data.userId,
+    data.fromDate,
+    data.toDate
+  );
+  if (clash) {
+    throw new Error(
+      `You already have a ${clash.status} leave request overlapping these dates`
     );
-    if (clash) {
-      throw new Error(
-        `You already have a ${st} leave request overlapping these dates`
-      );
-    }
   }
 
   const request = await leaveRequestsService.create({
@@ -259,6 +267,7 @@ export async function applyLeave(
     } as any);
 
     await leaveBalanceHistoryService.create({
+      tenantId,
       userId: data.userId,
       leaveTypeId: data.leaveTypeId,
       changeType: "used",
@@ -303,11 +312,15 @@ export async function approveLeave(
   if (balance) {
     const days = (request as any).totalDays || 1;
     await leaveBalancesService.update(balance.id, {
-      pending: Math.max(0, balance.pending - days),
-      used: balance.used + days,
+      // Harden against legacy balance rows missing used/pending fields:
+      // `undefined + days` would silently write NaN → null and corrupt the
+      // balance (found during the Phase 2 regression test).
+      pending: Math.max(0, (Number(balance.pending) || 0) - days),
+      used: (Number(balance.used) || 0) + days,
     } as any);
 
     await leaveBalanceHistoryService.create({
+      tenantId: request.tenantId,
       userId: request.userId,
       leaveTypeId: request.leaveTypeId,
       changeType: "used",
@@ -356,8 +369,8 @@ export async function rejectLeave(
 
   if (balance) {
     await leaveBalancesService.update(balance.id, {
-      pending: Math.max(0, balance.pending - request.totalDays),
-      remaining: balance.remaining + request.totalDays,
+      pending: Math.max(0, (Number(balance.pending) || 0) - request.totalDays),
+      remaining: (Number(balance.remaining) || 0) + request.totalDays,
     } as any);
   }
 
