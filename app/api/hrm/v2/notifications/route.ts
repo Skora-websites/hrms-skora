@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getDb } from "@/lib/db/mongo-helper";
 import {
   getUserNotifications,
   sendNotification,
@@ -92,7 +93,6 @@ export async function POST(request: NextRequest) {
       if (!role || !title || !notifBody) {
         return NextResponse.json({ error: "role, title, and body are required" }, { status: 400 });
       }
-      const { getDb } = require("@/lib/db/mongo-helper");
       const db = await getDb();
       if (!db) return NextResponse.json({ error: "Database not available" }, { status: 500 });
 
@@ -148,7 +148,7 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
 
     if (id) {
-      const db = await (await import("@/lib/db/mongo-helper")).getDb();
+      const db = await getDb();
       if (db) {
         const { ObjectId } = await import("@/lib/db/mysql");
         const filter = ObjectId.isValid(id) ? { _id: new ObjectId(id) } : { id };

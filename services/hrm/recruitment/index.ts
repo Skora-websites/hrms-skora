@@ -102,6 +102,85 @@ export async function createCandidate(tenantId: string, data: Partial<Candidate>
   return candidate;
 }
 
+
+// ── Hiring handoff (G14) ───────────────────────────────
+
+/**
+ * Mark a candidate as hired (offer accepted). Idempotent.
+ *
+ * The recruitment → onboarding handoff works WITHOUT pre-creating an
+ * onboarding task: the candidate's own registration form submission
+ * (POST /api/hrm/v2/auth action=request-invite) is the authoritative PII
+ * source and is idempotent per email, so pre-creating a task here would
+ * shadow their real form. Instead we flip the pipeline state, bump the
+ * job's offer counter, notify every HR-band account in-app, and email the
+ * candidate their registration link.
+ */
+export async function hireCandidate(
+  tenantId: string,
+  candidateId: string,
+  hiredById: string
+): Promise<Candidate | null> {
+  const candidate = await candidatesService.findById(candidateId);
+  if (!candidate) return null;
+  if ((candidate as any).status === "hired" || (candidate as any).stage === "hired") return candidate; // idempotent
+
+  const updated = await candidatesService.update(candidateId, {
+    status: "hired",
+    stage: "hired",
+  } as any);
+
+  if (candidate.jobId) {
+    const job = await jobsService.findById(candidate.jobId);
+    if (job) {
+      await jobsService.update(candidate.jobId, {
+        offers: (job.offers || 0) + 1,
+      } as any);
+    }
+  }
+
+  // In-app notification for HR-band accounts (best-effort).
+  try {
+    const { hrmUsersService, notificationsService } = await import("@/lib/hrm/firestore");
+    const hrAccounts = await hrmUsersService.findManyInTenant(tenantId, {
+      where: [{ field: "role", op: "in", value: ["super_admin", "hr_admin", "admin"] }],
+    });
+    for (const hr of hrAccounts.slice(0, 20)) {
+      await notificationsService.create({
+        tenantId,
+        userId: hr.id,
+        title: "Candidate hired — awaiting onboarding registration",
+        body: `${candidate.name} (${candidate.email}) accepted the offer${candidate.position ? ` for ${candidate.position}` : ""}. They will appear in the onboarding queue once they submit the registration form.`,
+        type: "recruitment" as any,
+        referenceId: candidateId,
+        referenceType: "candidate",
+        isRead: false,
+      } as any);
+    }
+  } catch (e) {
+    console.error("[recruitment] HR notification failed:", e);
+  }
+
+  // Email the candidate their registration link (best-effort).
+  try {
+    const { sendMail } = await import("@/lib/email");
+    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "");
+    const registerUrl = siteUrl ? `${siteUrl}/hrms/register` : "";
+    await sendMail({
+      to: candidate.email,
+      subject: "Welcome to SKORA — complete your onboarding registration",
+      html: `<p>Hi ${candidate.name || "there"},</p>
+<p>Your offer has been accepted and your onboarding is ready to begin.</p>
+${registerUrl ? `<p>Please complete your registration form here: <a href="${registerUrl}">${registerUrl}</a></p>` : "<p>Please visit the registration page on the HRMS portal to complete your onboarding form.</p>"}
+<p>Once submitted, HR will verify your details and create your account.</p>`,
+    });
+  } catch (e) {
+    console.error("[recruitment] candidate email failed:", e);
+  }
+
+  return updated;
+}
+
 // ── Applications ───────────────────────────────────────
 
 export async function getApplications(tenantId: string): Promise<Application[]> {

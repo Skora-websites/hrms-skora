@@ -8,6 +8,7 @@ import {
   getJobsDashboard,
   getCandidates,
   createCandidate,
+  hireCandidate,
   getApplications,
 } from "@/services/hrm/recruitment";
 import { requireAuth, requireAdmin, isErrorResponse } from "@/lib/api-auth";
@@ -104,7 +105,20 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     return NextResponse.json({ data: candidate }, { status: 201 });
   }
 
-  return badRequest("Invalid action. Use: create_job, create_candidate");
+  if (action === "hire_candidate") {
+    // G14 handoff: candidate accepted the offer → pipeline state flip,
+    // HR notifications, and the candidate's registration email. The
+    // onboarding task itself is created by the candidate's own
+    // request-invite submission (authoritative PII source).
+    if (!body.candidateId) {
+      return badRequest("candidateId is required");
+    }
+    const hired = await hireCandidate(tenantId, String(body.candidateId), auth.userId);
+    if (!hired) return notFound("Candidate not found");
+    return NextResponse.json({ data: hired });
+  }
+
+  return badRequest("Invalid action. Use: create_job, create_candidate, hire_candidate");
 }, { label: "Recruitment" });
 
 // ── PATCH ───────────────────────────────────────────────

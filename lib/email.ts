@@ -94,28 +94,37 @@ export async function sendMail({ to, subject, html, attachments }: MailOptions):
   const hasAttachment = Boolean(attachments?.length);
   let lastError: unknown;
 
+  // Transient-failure retry (Phase 6): one immediate retry per provider with
+  // a short backoff. SMTP/Resend hiccups (timeouts, 429/5xx) are the common
+  // failure mode; a queue-based retry would need the full body stored in the
+  // delivery log, which it deliberately does not keep.
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
   // ── 1. SMTP (primary) — supports attachments natively ──
   const transporter = await getTransporter();
   if (transporter) {
     const cfg = getSmtpConfig()!;
-    try {
-      await transporter.sendMail({
-        from: cfg.from,
-        to,
-        subject,
-        html,
-        attachments: attachments?.map((a) => ({
-          filename: a.filename,
-          content: a.content,
-          contentType: a.contentType,
-        })),
-      });
-      await logEmailDelivery({ to, subject, status: "sent", provider: "smtp", hasAttachment });
-      return true;
-    } catch (err) {
-      console.error("SMTP send failed, falling back to Resend:", err);
-      lastError = err;
-      // fall through to Resend
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await transporter.sendMail({
+          from: cfg.from,
+          to,
+          subject,
+          html,
+          attachments: attachments?.map((a) => ({
+            filename: a.filename,
+            content: a.content,
+            contentType: a.contentType,
+          })),
+        });
+        await logEmailDelivery({ to, subject, status: "sent", provider: "smtp", hasAttachment });
+        return true;
+      } catch (err) {
+        console.error(`SMTP send failed (attempt ${attempt}/2), falling back to Resend:`, err);
+        lastError = err;
+        if (attempt === 1) await sleep(400);
+        // fall through to Resend after the final SMTP attempt
+      }
     }
   }
 
@@ -131,32 +140,51 @@ export async function sendMail({ to, subject, html, attachments }: MailOptions):
   }
 
   try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from,
-        to: [to],
-        subject,
-        html,
-        attachments: attachments?.map((a) => ({
-          filename: a.filename,
-          content: a.content.toString("base64"),
-          content_type: a.contentType,
-        })),
-      }),
-    });
-    await logEmailDelivery({
-      to, subject,
-      status: response.ok ? "sent" : "failed",
-      provider: "resend",
-      hasAttachment,
-      error: response.ok ? undefined : new Error(`Resend HTTP ${response.status}`),
-    });
-    return response.ok;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from,
+            to: [to],
+            subject,
+            html,
+            attachments: attachments?.map((a) => ({
+              filename: a.filename,
+              content: a.content.toString("base64"),
+              content_type: a.contentType,
+            })),
+          }),
+        });
+        // 429/5xx are transient — one retry; 4xx validation errors are not.
+        if (!response.ok && response.status >= 500 || response.status === 429) {
+          if (attempt === 1) {
+            await sleep(400);
+            continue;
+          }
+        }
+        await logEmailDelivery({
+          to, subject,
+          status: response.ok ? "sent" : "failed",
+          provider: "resend",
+          hasAttachment,
+          error: response.ok ? undefined : new Error(`Resend HTTP ${response.status}`),
+        });
+        return response.ok;
+      } catch (err) {
+        lastError = err;
+        if (attempt === 1) {
+          await sleep(400);
+          continue; // network hiccup — retry once
+        }
+        throw err;
+      }
+    }
+    return false;
   } catch (err) {
     console.error("Resend send failed:", err);
     await logEmailDelivery({ to, subject, status: "failed", provider: "resend", hasAttachment, error: err });
@@ -196,8 +224,8 @@ export async function sendPayslipEmail({
 }: PayslipEmailInput): Promise<boolean> {
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-      <div style="text-align: center; border-bottom: 3px double #2563eb; padding-bottom: 16px; margin-bottom: 20px;">
-        <h1 style="color: #2563eb; letter-spacing: 2px; margin: 0;">${companyName}</h1>
+      <div style="text-align: center; border-bottom: 3px double #0F766E; padding-bottom: 16px; margin-bottom: 20px;">
+        <h1 style="color: #0F766E; letter-spacing: 2px; margin: 0;">${companyName}</h1>
         <p style="color: #666; font-size: 12px; margin-top: 5px;">Payroll Notification</p>
       </div>
       <p>Dear <strong>${employeeName}</strong>,</p>
@@ -252,19 +280,19 @@ export async function sendWelcomeEmail({
   const loginUrl = siteUrl ? `${siteUrl.replace(/\/$/, "")}/hrms/login` : "/hrms/login";
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-      <div style="text-align: center; border-bottom: 3px double #2563eb; padding-bottom: 16px; margin-bottom: 20px;">
-        <h1 style="color: #2563eb; letter-spacing: 2px; margin: 0;">${companyName}</h1>
+      <div style="text-align: center; border-bottom: 3px double #0F766E; padding-bottom: 16px; margin-bottom: 20px;">
+        <h1 style="color: #0F766E; letter-spacing: 2px; margin: 0;">${companyName}</h1>
         <p style="color: #666; font-size: 12px; margin-top: 5px;">Welcome Aboard</p>
       </div>
       <p>Dear <strong>${employeeName}</strong>,</p>
       <p>Your account request has been <strong style="color:#16a34a;">approved</strong> — welcome to ${companyName}!</p>
-      <div style="background:#f0f6ff;border:1px solid #bfdbfe;border-radius:8px;padding:14px 18px;margin:18px 0;">
+      <div style="background:#F0FDFA;border:1px solid #CCF2F1;border-radius:8px;padding:14px 18px;margin:18px 0;">
         <p style="margin:0 0 8px 0;font-size:14px;">Here are your login details:</p>
         <p style="margin:0;font-size:14px;"><strong>Login Email:</strong> ${to}</p>
-        <p style="margin:0;font-size:14px;"><strong>Temporary Password:</strong> <span style="font-family:monospace;font-size:15px;font-weight:bold;color:#2563eb;">${effectivePassword}</span></p>
+        <p style="margin:0;font-size:14px;"><strong>Temporary Password:</strong> <span style="font-family:monospace;font-size:15px;font-weight:bold;color:#0F766E;">${effectivePassword}</span></p>
         ${employeeCode ? `<p style="margin:8px 0 0 0;font-size:13px;color:#555;">Your Employee Code: <strong>${employeeCode}</strong></p>` : ""}
       </div>
-      <p style="font-size:14px;"><a href="${loginUrl}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 22px;border-radius:8px;font-weight:bold;">Sign in to ${companyName} HRMS</a></p>
+      <p style="font-size:14px;"><a href="${loginUrl}" style="display:inline-block;background:#0F766E;color:#fff;text-decoration:none;padding:10px 22px;border-radius:8px;font-weight:bold;">Sign in to ${companyName} HRMS</a></p>
       <p style="color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px 14px;font-size:13px;margin-top:16px;">
         <strong>Security Notice:</strong> You will be asked to <strong>create your own password</strong> the first time you sign in. This temporary password works only once for that purpose.
       </p>
@@ -302,8 +330,8 @@ export async function sendExperienceLetterEmail({
 }: ExperienceLetterEmailInput): Promise<boolean> {
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-      <div style="text-align: center; border-bottom: 3px double #2563eb; padding-bottom: 16px; margin-bottom: 20px;">
-        <h1 style="color: #2563eb; letter-spacing: 2px; margin: 0;">${companyName}</h1>
+      <div style="text-align: center; border-bottom: 3px double #0F766E; padding-bottom: 16px; margin-bottom: 20px;">
+        <h1 style="color: #0F766E; letter-spacing: 2px; margin: 0;">${companyName}</h1>
         <p style="color: #666; font-size: 12px; margin-top: 5px;">Offboarding Confirmation</p>
       </div>
       <p>Dear <strong>${employeeName}</strong>,</p>
@@ -352,16 +380,16 @@ export async function sendRoleChangeEmail({
   const changed = oldRoleLabel !== newRoleLabel;
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-      <div style="text-align: center; border-bottom: 3px double #2563eb; padding-bottom: 16px; margin-bottom: 20px;">
-        <h1 style="color: #2563eb; letter-spacing: 2px; margin: 0;">${companyName}</h1>
+      <div style="text-align: center; border-bottom: 3px double #0F766E; padding-bottom: 16px; margin-bottom: 20px;">
+        <h1 style="color: #0F766E; letter-spacing: 2px; margin: 0;">${companyName}</h1>
         <p style="color: #666; font-size: 12px; margin-top: 5px;">Account Update</p>
       </div>
       <p>Dear <strong>${employeeName}</strong>,</p>
-      <p>Your ${companyName} HRMS account role has been <strong>updated</strong>${changed ? ` from <strong>${oldRoleLabel}</strong> to <strong style="color:#2563eb;">${newRoleLabel}</strong>` : ` (access level: ${newRoleLabel})`}.</p>
-      <div style="background:#f0f6ff;border:1px solid #bfdbfe;border-radius:8px;padding:14px 18px;margin:18px 0;">
+      <p>Your ${companyName} HRMS account role has been <strong>updated</strong>${changed ? ` from <strong>${oldRoleLabel}</strong> to <strong style="color:#0F766E;">${newRoleLabel}</strong>` : ` (access level: ${newRoleLabel})`}.</p>
+      <div style="background:#F0FDFA;border:1px solid #CCF2F1;border-radius:8px;padding:14px 18px;margin:18px 0;">
         <p style="margin:0;font-size:14px;">For security, all active sessions were signed out. Please sign in again to continue with your new access level.</p>
       </div>
-      <p style="font-size:14px;"><a href="${loginUrl}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 22px;border-radius:8px;font-weight:bold;">Sign in to ${companyName} HRMS</a></p>
+      <p style="font-size:14px;"><a href="${loginUrl}" style="display:inline-block;background:#0F766E;color:#fff;text-decoration:none;padding:10px 22px;border-radius:8px;font-weight:bold;">Sign in to ${companyName} HRMS</a></p>
       <p style="color:#555;font-size:12px;margin-top:18px;">If you did not expect this change, contact your administrator immediately.</p>
       <p style="margin-top:24px;">Warm regards,<br><strong>HR Team</strong><br>${companyName}</p>
     </div>`;

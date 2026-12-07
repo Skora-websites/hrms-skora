@@ -45,6 +45,11 @@ export function getMySQLPool(): Pool {
       enableKeepAlive: true,
       keepAliveInitialDelay: 0,
       dateStrings: true,
+      // FOUND_ROWS: affectedRows must report MATCHED rows, not CHANGED rows.
+      // Conditional updates (WHERE status='pending') rely on affectedRows to
+      // detect a lost race; without this flag a no-change update reports 0
+      // and looks like a race loss.
+      flags: ["FOUND_ROWS"],
     });
     globalForMySQL.mysqlPool = globalPool;
   }
@@ -857,9 +862,19 @@ export class MySQLCollection<T = any> {
       return null;
     }
 
-    await this.updateOne(filter, update);
+    // The filter is re-applied inside the SQL UPDATE's WHERE clause, so a
+    // concurrent writer that flipped a filtered field (e.g. status) makes
+    // this UPDATE match 0 rows — the race loser must get null.
+    const res = await this.updateOne(filter, update);
+    if (res.modifiedCount === 0) return null;
+
     if (options.returnDocument === "after") {
-      return this.findOne(filter);
+      // Re-fetch by id ONLY. Re-using the original filter here is wrong when
+      // the update mutates a filtered field (e.g. status pending → approved):
+      // the row no longer matches and the update would appear to have failed
+      // even though it was applied — which silently skipped downstream logic
+      // (e.g. leave-balance deduction) in every such caller.
+      return this.findOne({ _id: (before as any)._id });
     }
     return before;
   }
