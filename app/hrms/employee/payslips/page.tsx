@@ -24,17 +24,29 @@ export default function EmployeePayslipsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
     loadPayslips();
   }, []);
 
-  const loadPayslips = async () => {
-    setLoading(true);
+  const loadPayslips = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await fetch("/api/hrm/v2/payroll/mypayslips");
       if (res.ok) setPayslips((await res.json()).data || []);
     } catch { /* empty */ }
-    setLoading(false);
+    if (!silent) setLoading(false);
   };
+
+  useEffect(() => {
+    // Silent refresh when the user returns to the tab (design.md freshness
+    // standard): no spinner flash, data just catches up.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") loadPayslips(true);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleDownloadPayslip = async (p: Payslip) => {
     try {

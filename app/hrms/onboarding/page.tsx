@@ -15,7 +15,7 @@ interface CandidateApplication {
   department: string;
   documentName: string;
   documentUrl?: string;
-  status: "pending" | "rejected" | "escalated" | "approved";
+  status: "pending" | "invite_requested" | "rejected" | "escalated" | "approved";
   employeeCode?: string;
   submittedAt: string;
   rejectionDeadline?: string;
@@ -49,6 +49,7 @@ export default function OnboardingPage() {
       router.replace("/hrms/employee");
       return;
     }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (user) loadApplications();
   }, [user, router, loadApplications]);
 
@@ -98,6 +99,7 @@ export default function OnboardingPage() {
   };
 
   const remainingHours = (deadline?: string) =>
+    // eslint-disable-next-line react-hooks/purity
     deadline ? Math.max(0, Math.round((new Date(deadline).getTime() - Date.now()) / 3600000)) : 48;
 
   return (
@@ -179,7 +181,12 @@ export default function OnboardingPage() {
                     </td>
                     {isHR && (
                       <td className="py-3 text-right">
-                        {app.status === "pending" ? (
+                        {/* invite_requested IS the actionable state for
+                            self-registered candidates (the default status
+                            from the register form) — it must show approve/
+                            reject or HR can never action them. The API's
+                            update_task already handles invite rows. */}
+                        {app.status === "pending" || app.status === "invite_requested" ? (
                           <div className="flex items-center justify-end gap-2">
                             <Button
                               onClick={() => handleApprove(app.id)}

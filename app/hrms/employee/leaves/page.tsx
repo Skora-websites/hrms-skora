@@ -61,11 +61,12 @@ export default function EmployeeLeavesPage() {
   const [regReason, setRegReason] = useState("");
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
     loadData();
   }, []);
 
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [leaveRes, regRes, typesRes] = await Promise.allSettled([
         fetch("/api/hrm/v2/leaves").then(r => r.ok ? r.json() : null),
@@ -99,8 +100,19 @@ export default function EmployeeLeavesPage() {
         }
       }
     } catch { /* empty */ }
-    setLoading(false);
+    if (!silent) setLoading(false);
   };
+
+  useEffect(() => {
+    // Silent refresh when the user returns to the tab (design.md freshness
+    // standard): no spinner flash, data just catches up.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") loadData(true);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleApplyLeave = async (e: React.FormEvent) => {
     e.preventDefault();

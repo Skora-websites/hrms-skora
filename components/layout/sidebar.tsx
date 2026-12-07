@@ -98,7 +98,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
   // Track which expandable groups are open/closed (all expanded by default)
   const [expandedGroups, setExpandedGroups] = useState<Set<NavGroup>>(
-    () => new Set<NavGroup>(["overview", "hrm", "operations", "lifecycle", "crm", "system"])
+    () => new Set<NavGroup>(["overview", "hrm", "operations", "lifecycle", "governance", "system"])
   );
 
   // Load persisted expanded state from localStorage after mount
@@ -107,6 +107,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       const stored = localStorage.getItem("sidebar-expanded-groups");
       if (stored) {
         const parsed: NavGroup[] = JSON.parse(stored);
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setExpandedGroups((prev) => new Set([...prev, ...parsed]));
       }
     } catch {
@@ -119,6 +120,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     if (!pathname) return;
     for (const item of NAV_ITEMS) {
       if (pathname === item.href || pathname.startsWith(item.href + "/")) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setExpandedGroups((prev) => new Set([...prev, item.group]));
       }
     }
