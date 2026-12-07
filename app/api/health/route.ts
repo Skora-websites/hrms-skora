@@ -4,24 +4,21 @@ import { getMySQLPool } from "@/lib/db/mysql";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  // Probe the actual pool instead of guessing env-var names: Vercel may name
+  // the DB config differently (DATABASE_URL vs MYSQL_*), and the old name
+  // heuristic reported "not_configured" (503) even when the DB was reachable
+  // — making this probe useless as an uptime signal.
   let dbStatus: "ok" | "error" | "not_configured" = "ok";
   let dbLatencyMs: number | null = null;
 
-  const dbConfigured = Boolean(
-    process.env.MYSQL_HOST || process.env.DATABASE_URL || process.env.MYSQL_DATABASE
-  );
-
-  if (!dbConfigured) {
-    dbStatus = "not_configured";
-  } else {
-    try {
-      const pool = await getMySQLPool();
-      const t0 = Date.now();
-      await pool.query("SELECT 1");
-      dbLatencyMs = Date.now() - t0;
-    } catch {
-      dbStatus = "error";
-    }
+  try {
+    const pool = getMySQLPool();
+    const t0 = Date.now();
+    await pool.query("SELECT 1");
+    dbLatencyMs = Date.now() - t0;
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    dbStatus = /ENOTFOUND|ECONNREFUSED|ETIMEDOUT|access denied/i.test(msg) ? "error" : "not_configured";
   }
 
   const healthy = dbStatus === "ok";
