@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db/mysql";
 import { requireAuth, isErrorResponse } from "@/lib/api-auth";
 import { setSessionTimeoutCache } from "@/lib/session-policy";
+import { normalizeAttendanceStatus } from "@/lib/attendance/status";
 
 export async function POST(request: NextRequest) {
   try {
@@ -97,25 +98,26 @@ export async function POST(request: NextRequest) {
         for (const rec of todaysRows) {
           if (!rec || !rec._id) continue;
           const punchIn: string | undefined = rec.punchInTime;
+          const recStatus = normalizeAttendanceStatus(rec.status);
           if (!isWorkDay) {
             // Today became a non-work day → mark week_off (keep punch data).
-            if (rec.status !== "week_off" && rec.workdayType !== "weekly_off") {
+            if (recStatus !== "WEEKLY_OFF" && (rec as any).workdayType !== "weekly_off") {
               await db.collection("attendance").updateOne(
                 { _id: rec._id },
-                { $set: { status: "week_off", workdayType: "weekly_off", updatedAt: new Date() } }
+                { $set: { status: "WEEKLY_OFF", workdayType: "weekly_off", updatedAt: new Date() } }
               );
               updated++;
             }
           } else if (punchIn) {
             // Work day with a punch-in → re-derive status from the punch time.
             const newStatus = calculateAttendanceStatus(new Date(punchIn), lateAfter);
-            if (rec.status && rec.status !== newStatus && rec.status !== "week_off") {
+            if (recStatus && recStatus !== newStatus && recStatus !== "WEEKLY_OFF") {
               await db.collection("attendance").updateOne(
                 { _id: rec._id },
                 { $set: { status: newStatus, workdayType: "regular", updatedAt: new Date() } }
               );
               updated++;
-            } else if (rec.status === "week_off") {
+            } else if (recStatus === "WEEKLY_OFF") {
               await db.collection("attendance").updateOne(
                 { _id: rec._id },
                 { $set: { status: newStatus, workdayType: "regular", updatedAt: new Date() } }

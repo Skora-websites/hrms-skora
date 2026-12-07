@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, isErrorResponse } from "@/lib/api-auth";
 import { getDb } from "@/lib/db/mysql";
 import { ObjectId } from "@/lib/db/mysql";
+import { normalizeAttendanceStatus } from "@/lib/attendance/status";
 import { calculateAccruedWage } from "@/services/hrm/payroll/salary-advance";
 import { getLeaveBalances } from "@/services/hrm/leave";
 import { getRemainingMonthlyAllowance, getKudosFeed } from "@/services/hrm/engage/kudos";
@@ -148,8 +149,11 @@ export async function GET(request: NextRequest) {
     let halfDaysThisMonth = 0;
 
     for (const rec of (monthAttendanceRecords || [])) {
-      if ((rec as any).status === "present") daysPresent++;
-      if ((rec as any).status === "half_day") halfDaysThisMonth++;
+      // Canonical status (G5): both legacy lowercase and canonical uppercase
+      // records count correctly.
+      const st = normalizeAttendanceStatus((rec as any).status);
+      if (st === "PRESENT") daysPresent++;
+      if (st === "HALF_DAY") halfDaysThisMonth++;
 
       if ((rec as any).punchInTime) {
         const pDate = new Date((rec as any).punchInTime);

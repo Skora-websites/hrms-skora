@@ -1,9 +1,42 @@
 import { getDb } from "./mongo-helper";
 
-export type AttendanceStatus = "PRESENT" | "LATE" | "HALF_DAY" | "ABSENT";
+export type AttendanceStatus = "PRESENT" | "LATE" | "HALF_DAY" | "ABSENT" | "REGULARIZATION_PENDING";
 export type AUXState = "active" | "on_break" | "meeting";
 export interface AUXEntry { state: AUXState; startTime: string; endTime?: string; }
-export interface AttendanceRecord { _id?: string; tenantId?: string; userId: string; userName: string; userEmail: string; employeeCode?: string; department?: string; date: string; punchInTime: string; punchOutTime?: string; location?: string; status: AttendanceStatus; workHours?: number; managerId?: string; createdAt?: string; auxState?: AUXState; auxHistory?: AUXEntry[]; totalBreakMinutes?: number; effectiveWorkMinutes?: number; }
+export interface AttendanceRecord {
+  _id?: string;
+  tenantId?: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  employeeCode?: string;
+  department?: string;
+  date: string;
+  punchInTime: string;
+  punchOutTime?: string;
+  location?: string;
+  status: AttendanceStatus;
+  workHours?: number;
+  managerId?: string;
+  createdAt?: string;
+  auxState?: AUXState;
+  auxHistory?: AUXEntry[];
+  totalBreakMinutes?: number;
+  effectiveWorkMinutes?: number;
+  source?: string;
+  workLocation?: string;
+  currentLocation?: Record<string, unknown>;
+  geoInDistanceMeters?: number | null;
+  geoInValid?: boolean | null;
+  geoOutDistanceMeters?: number | null;
+  geoOutValid?: boolean | null;
+  isAutoClosed?: boolean;
+  autoCloseReason?: string | null;
+  originalCheckIn?: string | null;
+  originalCheckOut?: string | null;
+  earlyDepartureRequested?: boolean;
+  earlyDepartureReason?: string | null;
+}
 
 /**
  * Date key used to bucket attendance records. Attendance is keyed by the
@@ -164,6 +197,9 @@ export async function recordPunchIn(data: {
   location?: string;
   workLocation?: string;
   currentLocation?: Record<string, unknown>;
+  source?: string;
+  geoInDistanceMeters?: number | null;
+  geoInValid?: boolean | null;
 }): Promise<AttendanceRecord | null> {
   const db = await getDb();
   if (!db) return null;
@@ -177,23 +213,26 @@ export async function recordPunchIn(data: {
 
   const existing = await db.collection("attendance").findOne(userDateQuery(data.userId, todayStr, data.tenantId));
   if (existing) {
-    // Re-punch-in on the same day reopens the record: clear punch-out, restart AUX.
-    const update = {
+    if (!existing.punchOutTime) return withAuxFields(existing as unknown as Record<string, unknown>);
+    // Re-punch-in after punch-out - resume the existing record.
+    const existingHistory = normalizeAuxHistory(existing.auxHistory);
+    const nowISO2 = now.toISOString();
+    existingHistory.push({ state: "active", startTime: nowISO2 });
+    const update: Record<string, unknown> = {
       $set: {
-        userName: data.userName || existing.userName,
-        userEmail: data.userEmail || existing.userEmail,
-        employeeCode: data.employeeCode || existing.employeeCode,
-        punchInTime: nowISO,
-        workHours: 0,
-        auxState: "active" as AUXState,
-        status: calculateAttendanceStatus(now, rules.lateAfter ?? 10.5),
-        location: data.location || existing.location || "Office",
-        workLocation: data.workLocation || existing.workLocation || "office",
+        punchInTime: nowISO2,
+        status,
+        auxState: "active",
+        auxHistory: existingHistory,
+        source: data.source || existing.source || "web",
+        ...(data.location ? { location: data.location } : {}),
+        ...(data.workLocation ? { workLocation: data.workLocation } : {}),
         ...(data.currentLocation ? { currentLocation: data.currentLocation } : {}),
+        ...(data.geoInDistanceMeters !== undefined ? { geoInDistanceMeters: data.geoInDistanceMeters } : {}),
+        ...(data.geoInValid !== undefined ? { geoInValid: data.geoInValid } : {}),
         ...(existing.tenantId ? {} : { tenantId: data.tenantId || "default" }),
       },
       $unset: { punchOutTime: "" },
-      $push: { auxHistory: { state: "active", startTime: nowISO } },
     };
     const updated = await (db.collection("attendance").findOneAndUpdate as (f: object, u: object, o: object) => Promise<Record<string, unknown> | null>)(
       { _id: existing._id },
@@ -221,41 +260,57 @@ export async function recordPunchIn(data: {
     auxHistory: initialAUX,
     totalBreakMinutes: 0,
     effectiveWorkMinutes: 0,
+    source: data.source || "web",
+    geoInDistanceMeters: data.geoInDistanceMeters ?? null,
+    geoInValid: data.geoInValid ?? null,
     createdAt: now,
   };
   const res = await db.collection("attendance").insertOne(doc);
   return { ...doc, _id: res.insertedId.toString(), createdAt: now.toISOString() } as AttendanceRecord;
 }
 
-export async function recordAUXChange(userId: string, dateStr: string, newState: AUXState, tenantId = "default"): Promise<AttendanceRecord | null> {
+/**
+ * Shared write path for closing an unclosed punch (G5). Used by the
+ * auto-punchout cron so ALL punch-record mutations flow through this module
+ * instead of ad-hoc `db.collection("attendance").updateOne` calls.
+ * Returns true when a record was updated.
+ */
+export async function closeUnclosedPunch(
+  attendanceId: string,
+  data: {
+    punchOutTime: string;
+    workHours: number;
+    isAutoClosed: boolean;
+    autoCloseReason: string;
+    status: AttendanceStatus;
+    source: string;
+  }
+): Promise<boolean> {
   const db = await getDb();
-  if (!db) return null;
-  // `punchOutTime: null` matches "missing" too — `{ $exists: false, $ne: null }`
-  // is self-contradictory in Mongo ($ne:null demands the field exists).
-  const record = await db.collection("attendance").findOne({ ...userDateQuery(userId, dateStr, tenantId), punchOutTime: null });
-  if (!record) return null;
-  const nowISO = new Date().toISOString();
-  const history: AUXEntry[] = normalizeAuxHistory(record.auxHistory);
-  const updatedHistory = history.map((e: AUXEntry, i: number) => i === history.length - 1 && !e.endTime ? { ...e, endTime: nowISO } : e);
-  updatedHistory.push({ state: newState, startTime: nowISO });
-  const rules2 = await getOfficeRules();
-  const rawEffective = calculateEffectiveWorkMinutes(updatedHistory, rules2.meetingCountsAsWork ?? true);
-  const totalBreakMinutes = calculateBreakMinutes(updatedHistory);
-  const effectiveWorkMinutes = applyBreakAllowance(rawEffective, totalBreakMinutes, rules2.breakAllowance ?? 30);
-  const updated = await db.collection("attendance").findOneAndUpdate(
-    { _id: record._id },
-    { $set: { auxState: newState, auxHistory: updatedHistory, totalBreakMinutes, effectiveWorkMinutes } },
-    { returnDocument: "after" }
+  if (!db) return false;
+  const res = await db.collection("attendance").updateOne(
+    { _id: attendanceId },
+    {
+      $set: {
+        punchOutTime: data.punchOutTime,
+        workHours: data.workHours,
+        isAutoClosed: data.isAutoClosed,
+        autoCloseReason: data.autoCloseReason,
+        status: data.status,
+        source: data.source,
+        updatedAt: new Date().toISOString(),
+      },
+    }
   );
-  return updated ? withAuxFields(updated as unknown as Record<string, unknown>) : null;
+  return (res as any)?.modifiedCount > 0;
 }
 
-export async function recordPunchOut(userId: string, dateStr: string, tenantId = "default"): Promise<boolean> {
+export async function recordPunchOut(userId: string, dateStr: string, tenantId = "default", data?: { geoOutDistanceMeters?: number | null; geoOutValid?: boolean | null; source?: string }): Promise<boolean> {
   const db = await getDb();
   if (!db) return false;
   const now = new Date();
   const nowISO = now.toISOString();
-  const record = await db.collection("attendance").findOne({ ...userDateQuery(userId, dateStr, tenantId), punchOutTime: null });
+  const record = await db.collection("attendance").findOne({ ...userDateQuery(userId, dateStr, tenantId ?? undefined), punchOutTime: null });
   if (!record) return false;
   let history: AUXEntry[] = normalizeAuxHistory(record.auxHistory);
   history = history.map((e: AUXEntry, i: number) => i === history.length - 1 && !e.endTime ? { ...e, endTime: nowISO } : e);
@@ -264,6 +319,33 @@ export async function recordPunchOut(userId: string, dateStr: string, tenantId =
   const totalBreakMinutes = calculateBreakMinutes(history);
   const effectiveWorkMinutes = applyBreakAllowance(rawEffective3, totalBreakMinutes, rules3.breakAllowance ?? 30);
   const workHours = Number((effectiveWorkMinutes / 60).toFixed(2));
-  const res = await db.collection("attendance").updateOne({ _id: record._id }, { $set: { punchOutTime: nowISO, workHours, auxState: "active", auxHistory: history, totalBreakMinutes, effectiveWorkMinutes } });
+  const res = await db.collection("attendance").updateOne({ _id: record._id }, { $set: { punchOutTime: nowISO, workHours, auxState: "active", auxHistory: history, totalBreakMinutes, effectiveWorkMinutes, ...(data?.geoOutDistanceMeters !== undefined ? { geoOutDistanceMeters: data.geoOutDistanceMeters } : {}), ...(data?.geoOutValid !== undefined ? { geoOutValid: data.geoOutValid } : {}), ...(data?.source ? { source: data.source } : {}) } });
   return res.modifiedCount > 0;
+}
+
+export async function recordAUXChange(
+  userId: string,
+  dateStr: string,
+  newState: AUXState,
+  tenantId?: string | null
+): Promise<AttendanceRecord | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const nowISO = new Date().toISOString();
+  const record = await db.collection("attendance").findOne(userDateQuery(userId, dateStr, tenantId ?? undefined));
+  if (!record) return null;
+
+  let history: AUXEntry[] = normalizeAuxHistory(record.auxHistory ?? []);
+  history = history.map((e: AUXEntry, i: number) =>
+    i === history.length - 1 && !e.endTime ? { ...e, endTime: nowISO } : e
+  );
+  history.push({ state: newState, startTime: nowISO });
+
+  await db.collection("attendance").updateOne(
+    { _id: record._id },
+    { $set: { auxState: newState, auxHistory: history, updatedAt: nowISO } }
+  );
+
+  const updated = await db.collection("attendance").findOne({ _id: record._id });
+  return updated ? (withAuxFields(updated as unknown as Record<string, unknown>) as AttendanceRecord) : null;
 }

@@ -15,6 +15,9 @@ import type {
   WeeklyOff,
   RegularizationRequest,
 } from "@/types";
+import { logAttendanceAudit } from "@/lib/db/attendance-audit";
+import { evaluatePunchStatus } from "@/lib/utils/attendance-rules";
+import { normalizeAttendanceStatus } from "@/lib/attendance/status";
 
 // ══════════════════════════════════════════════════════════════════
 // Attendance Service
@@ -169,10 +172,12 @@ export async function markAttendance(
     return { ...record, ...updateData } as EmployeeAttendance;
   }
 
-  // Determine status
-  let status: EmployeeAttendance["status"] = "present";
-  if (data.workdayType === "weekly_off") status = "week_off";
-  else if (data.workdayType === "holiday") status = "holiday";
+  // Determine status — canonical enum (G5); legacy lowercase values are
+  // converted on write so `attendance.status` holds ONE vocabulary.
+  let status: EmployeeAttendance["status"] = "PRESENT" as any;
+  if (data.workdayType === "weekly_off") status = "WEEKLY_OFF" as any;
+  else if (data.workdayType === "holiday") status = "HOLIDAY" as any;
+  else status = normalizeAttendanceStatus(status) as any;
 
   return attendanceService.create({
     ...data,
@@ -246,24 +251,26 @@ export async function calculateAttendanceStats(
     const d = new Date(record.date as any);
     if (d.getMonth() + 1 !== month || d.getFullYear() !== year) continue;
 
-    switch (record.status) {
-      case "present":
+    // Canonical status (G5): rows written by the legacy lowercase path or
+    // migrated by 0007 both land on the same enum here.
+    switch (normalizeAttendanceStatus(record.status)) {
+      case "PRESENT":
         stats.presentDays!++;
         if (record.isLate) stats.lateDays!++;
         break;
-      case "absent":
+      case "ABSENT":
         stats.absentDays!++;
         break;
-      case "half_day":
+      case "HALF_DAY":
         stats.halfDays!++;
         break;
-      case "week_off":
+      case "WEEKLY_OFF":
         stats.weeklyOffs!++;
         break;
-      case "holiday":
+      case "HOLIDAY":
         stats.holidays!++;
         break;
-      case "on_leave":
+      case "ON_LEAVE":
         stats.leaves!++;
         break;
     }
@@ -319,78 +326,116 @@ export async function reviewRegularizationRequest(
   const existing = await regularizationRequestsService.findById(id);
   if (!existing) return null;
 
-  const updated = await regularizationRequestsService.update(id, {
+  const updates: any = {
     status,
-    reviewedById: reviewerId,
-    reviewedAt: new Date(),
-    reviewerNotes: notes,
-  } as any);
+    reviewedBy: reviewerId,
+    reviewedAt: new Date().toISOString(),
+    reviewerNotes: notes || undefined,
+  };
 
-  // Synchronize attendance record on approval
-  const rawDate = (existing as any).date;
-  if (status === "approved" && existing.userId && rawDate) {
-    try {
-      const tenantId = (existing as any).tenantId || "default";
-      const dateStr = typeof rawDate === "string"
-        ? rawDate.slice(0, 10)
-        : (rawDate instanceof Date ? rawDate.toISOString().slice(0, 10) : String(rawDate).slice(0, 10));
+  const result = await regularizationRequestsService.update(id, updates);
 
-      let att = existing.attendanceId ? await attendanceService.findById(existing.attendanceId) : null;
-      if (!att) {
-        const records = await attendanceService.findManyInTenant(tenantId, {
-          where: [
-            { field: "userId", op: "==", value: existing.userId },
-            { field: "date", op: "==", value: dateStr },
-          ],
-        });
-        att = records[0] || null;
+  // Sync with main attendance if approved
+  if (status === "approved" && existing.userId && ((existing as any).date || (existing as any).attendanceDate)) {
+    const records = await attendanceService.findMany({
+      userId: existing.userId,
+      date: (existing as any).date ?? (existing as any).attendanceDate ?? null,
+    } as any);
+
+    const computeStatus = (checkInVal: any) => {
+      if (!checkInVal) return "PRESENT";
+      const d = new Date(checkInVal);
+      if (isNaN(d.getTime())) {
+        const m = String(checkInVal).match(/^(d{1,2}):(d{2})/);
+        if (m) {
+          const base = new Date("2000-01-01T00:00:00+05:30");
+          base.setHours(Number(m[1]), Number(m[2]), 0, 0);
+          return normalizeAttendanceStatus(evaluatePunchStatus(base));
+        }
+        return "PRESENT";
       }
+      return normalizeAttendanceStatus(evaluatePunchStatus(d));
+    };
 
-      const checkInDate = existing.requestedCheckIn
-        ? new Date(`${dateStr}T${existing.requestedCheckIn}`)
-        : new Date(`${dateStr}T09:30:00.000Z`);
-      const checkOutDate = existing.requestedCheckOut
-        ? new Date(`${dateStr}T${existing.requestedCheckOut}`)
-        : new Date(`${dateStr}T18:30:00.000Z`);
-      const diffHours = Math.max(8, Math.round(((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60)) * 10) / 10);
+    const requestedCheckIn = existing.requestedCheckIn || null;
+    const requestedCheckOut = existing.requestedCheckOut || null;
 
-      if (att && att.id) {
-        await attendanceService.update(att.id, {
-          status: "present",
-          isLate: false,
-          isEarlyDeparture: false,
-          requiresRegularization: false,
-          checkIn: checkInDate,
-          checkOut: checkOutDate,
-          totalHours: diffHours,
-          effectiveWorkMinutes: Math.round(diffHours * 60),
-          source: "regularization",
-          notes: `Regularized: ${notes || "Approved by manager"}`,
-        } as any);
-      } else {
-        await attendanceService.create({
-          tenantId,
-          userId: existing.userId,
-          date: dateStr,
-          workdayType: "regular",
-          status: "present",
-          checkIn: checkInDate,
-          checkOut: checkOutDate,
-          totalHours: diffHours,
-          effectiveWorkMinutes: Math.round(diffHours * 60),
-          isLate: false,
-          isEarlyDeparture: false,
-          requiresRegularization: false,
-          source: "regularization",
-          notes: `Regularized: ${notes || "Approved by manager"}`,
-        } as any);
-      }
-    } catch (err) {
-      console.error("[Regularization] Failed to sync attendance row:", err);
+    if (records.length > 0) {
+      const attendance: any = records[0];
+      const originalCheckIn = attendance.originalCheckIn ?? attendance.checkIn ?? null;
+      const originalCheckOut = attendance.originalCheckOut ?? attendance.checkOut ?? null;
+      const newCheckIn = requestedCheckIn || attendance.checkIn;
+      const newCheckOut = requestedCheckOut || attendance.checkOut;
+      const newStatus = computeStatus(newCheckIn);
+
+      await attendanceService.update(attendance.id, {
+        checkIn: newCheckIn,
+        checkOut: newCheckOut,
+        status: newStatus,
+        originalCheckIn,
+        originalCheckOut,
+        isRegularized: true,
+        regularizationApprovedAt: new Date().toISOString(),
+        regularizationApprovedBy: reviewerId,
+        source: "regularization",
+      } as any);
+
+      await logAttendanceAudit({
+        tenantId: (attendance.tenantId as string) || "default",
+        attendanceId: attendance.id,
+        userId: existing.userId,
+        action: "REGULARIZATION_APPROVE",
+        changedBy: reviewerId,
+        oldValue: { checkIn: attendance.checkIn, checkOut: attendance.checkOut, status: attendance.status },
+        newValue: { checkIn: newCheckIn, checkOut: newCheckOut, status: newStatus },
+        reason: notes || existing.reason || null,
+        source: "regularization",
+        metadata: { regularizationRequestId: id },
+      });
+    } else {
+      const newCheckIn = requestedCheckIn;
+      const newCheckOut = requestedCheckOut;
+      const newStatus = computeStatus(newCheckIn);
+      const created: any = await attendanceService.create({
+        userId: existing.userId,
+        date: (existing as any).date ?? (existing as any).attendanceDate ?? null,
+        checkIn: newCheckIn,
+        checkOut: newCheckOut,
+        status: newStatus,
+        isRegularized: true,
+        regularizationApprovedAt: new Date().toISOString(),
+        regularizationApprovedBy: reviewerId,
+        source: "regularization",
+      } as any);
+
+      await logAttendanceAudit({
+        tenantId: (created?.tenantId as string) || "default",
+        attendanceId: created?.id || null,
+        userId: existing.userId,
+        action: "REGULARIZATION_APPROVE",
+        changedBy: reviewerId,
+        newValue: { checkIn: newCheckIn, checkOut: newCheckOut, status: newStatus },
+        reason: notes || existing.reason || null,
+        source: "regularization",
+        metadata: { regularizationRequestId: id, created: true },
+      });
     }
+  } else if (status === "rejected") {
+    await logAttendanceAudit({
+      tenantId: "default",
+      attendanceId: null,
+      userId: existing.userId,
+      action: "REGULARIZATION_REJECT",
+      changedBy: reviewerId,
+      oldValue: { status: existing.status },
+      newValue: { status: "rejected" },
+      reason: notes || null,
+      source: "regularization",
+      metadata: { regularizationRequestId: id, date: (existing as any).date ?? (existing as any).attendanceDate ?? null },
+    });
   }
 
-  return updated;
+  return result;
 }
 
 // ── Dashboard ──────────────────────────────────────────
@@ -415,10 +460,10 @@ export async function getAttendanceDashboard(
   });
 
   const total = records.length;
-  const present = records.filter((r) => r.status === "present").length;
-  const absent = records.filter((r) => r.status === "absent").length;
+  const present = records.filter((r) => normalizeAttendanceStatus(r.status) === "PRESENT").length;
+  const absent = records.filter((r) => normalizeAttendanceStatus(r.status) === "ABSENT").length;
   const late = records.filter((r) => r.isLate).length;
-  const onLeave = records.filter((r) => r.status === "on_leave").length;
+  const onLeave = records.filter((r) => normalizeAttendanceStatus(r.status) === "ON_LEAVE").length;
 
   return {
     present,

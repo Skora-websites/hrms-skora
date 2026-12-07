@@ -1,5 +1,8 @@
 import "server-only";
 import { getDb, ObjectId } from "@/lib/db/mysql";
+import { logAttendanceAudit } from "@/lib/db/attendance-audit";
+import { closeUnclosedPunch } from "@/lib/db/attendance";
+import { createRegularizationRequest } from "@/services/hrm/attendance";
 import { isWithinGeofence, DEFAULT_OFFICE_COORDINATES } from "@/lib/geofencing";
 
 export interface AutoPunchoutResult {
@@ -116,27 +119,21 @@ export async function executeShiftAutoPunchout(
 
     const attId = att._id ? att._id.toString() : att.id;
 
-    // Update attendance record in MySQL
-    await db.collection("attendance").updateOne(
-      { _id: ObjectId.isValid(attId) ? new ObjectId(attId) : attId },
-      {
-        $set: {
-          punchOutTime: standardShiftEndIso,
-          workHours: cappedWorkHours,
-          effectiveWorkMinutes: cappedWorkMinutes,
-          status: "REGULARIZATION_PENDING",
-          auxState: null,
-          isAutoClosed: true,
-          autoCloseReason: autoReason,
-          updatedAt: new Date(),
-        },
-      }
-    );
+    // Single write path (G5): the record mutation lives in
+    // lib/db/attendance.ts alongside punch-in/out — the cron only decides
+    // WHO and WHY, never how the row is written.
+    await closeUnclosedPunch(attId, {
+      punchOutTime: standardShiftEndIso,
+      workHours: cappedWorkHours,
+      isAutoClosed: true,
+      autoCloseReason: autoReason,
+      status: "REGULARIZATION_PENDING",
+      source: "system_auto_punchout",
+    });
 
-    // Auto-create pending Regularization Request
-    const reportingManager = user?.reportingManager || null;
-    const regDoc = {
-      tenantId,
+    // Auto-create pending Regularization Request via the service so status
+    // and tenant handling stay in one place.
+    await createRegularizationRequest(tenantId, {
       userId,
       employeeName: userName,
       employeeEmail: user?.email || att.userEmail || "",
@@ -146,14 +143,9 @@ export async function executeShiftAutoPunchout(
       proposedPunchIn: att.punchInTime,
       proposedPunchOut: standardShiftEndIso,
       reason: `Automated System Auto-Punchout: ${autoReason}. Requesting regularized shift timings.`,
-      status: "pending",
       requestedBy: "system_automation",
-      reportingManager,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-
-    await db.collection("regularization_requests").insertOne(regDoc as any);
+      reportingManager: user?.reportingManager || null,
+    } as any);
     regularizationsCreated++;
     autoPunchedOutCount++;
 
