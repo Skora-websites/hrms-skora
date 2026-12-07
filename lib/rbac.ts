@@ -3,6 +3,7 @@
 // ══════════════════════════════════════════════════════════════════
 
 import { SUPER_ADMIN_EMAILS } from "@/lib/constants";
+import { ROLE_GATED_PAGES } from "@/lib/route-gates";
 
 // ── Role Types ─────────────────────────────────────────
 
@@ -119,30 +120,10 @@ export const PERMISSIONS = {
   HOLIDAYS_MANAGE: "holidays.manage",
   PROBATION_VIEW: "probation.view",
   PROBATION_MANAGE: "probation.manage",
-  LEADS_VIEW: "leads.view",
-  LEADS_CREATE: "leads.create",
-  LEADS_EDIT: "leads.edit",
-  LEADS_DELETE: "leads.delete",
-  CUSTOMERS_VIEW: "customers.view",
-  CUSTOMERS_CREATE: "customers.create",
-  CUSTOMERS_EDIT: "customers.edit",
-  CUSTOMERS_DELETE: "customers.delete",
-  CONTACTS_VIEW: "contacts.view",
-  CONTACTS_CREATE: "contacts.create",
-  CONTACTS_EDIT: "contacts.edit",
-  CONTACTS_DELETE: "contacts.delete",
-  DEALS_VIEW: "deals.view",
-  DEALS_CREATE: "deals.create",
-  DEALS_EDIT: "deals.edit",
-  DEALS_DELETE: "deals.delete",
   TASKS_VIEW: "tasks.view",
   TASKS_CREATE: "tasks.create",
   TASKS_EDIT: "tasks.edit",
   TASKS_DELETE: "tasks.delete",
-  ACTIVITIES_VIEW: "activities.view",
-  ACTIVITIES_CREATE: "activities.create",
-  ACTIVITIES_EDIT: "activities.edit",
-  ACTIVITIES_DELETE: "activities.delete",
   ANALYTICS_VIEW: "analytics.view",
   RECRUITMENT_VIEW: "recruitment.view",
   RECRUITMENT_CREATE: "recruitment.create",
@@ -207,14 +188,8 @@ export const ROUTE_PERMISSIONS: Record<string, PermissionKey[]> = {
   "/exit": [PERMISSIONS.EXIT_VIEW],
   "/holidays": [PERMISSIONS.HOLIDAYS_VIEW],
   "/probation": [PERMISSIONS.PROBATION_VIEW],
-  "/leads": [PERMISSIONS.LEADS_VIEW],
-  "/customers": [PERMISSIONS.CUSTOMERS_VIEW],
-  "/contacts": [PERMISSIONS.CONTACTS_VIEW],
-  "/deals": [PERMISSIONS.DEALS_VIEW],
-  "/pipeline": [PERMISSIONS.DEALS_VIEW],
   "/tasks": [PERMISSIONS.TASKS_VIEW, PERMISSIONS.TASKS_HRM_VIEW],
   "/tickets": [PERMISSIONS.TICKETS_VIEW],
-  "/activities": [PERMISSIONS.ACTIVITIES_VIEW],
   "/analytics": [PERMISSIONS.ANALYTICS_VIEW],
   "/recruitment": [PERMISSIONS.RECRUITMENT_VIEW],
   "/performance": [PERMISSIONS.PERFORMANCE_VIEW],
@@ -325,39 +300,9 @@ export const ROLE_PERMISSIONS: Record<Role, PermissionKey[]> = {
   ],
 };
 
-export const ROUTE_ACCESS: Record<string, Role[]> = {
-  // ── Role-gated areas — MUST mirror middleware.ts ROLE_GATED_ROUTES ──
-  "/hrms/superadmin": ["super_admin"],
-  "/hrms/hr-admin": ["hr_admin", "admin"],
-  "/hrms/manager": ["manager"],
-  // NOTE: /hrms/employee is intentionally open to all roles — it hosts the
-  // shared GPS punch card every dashboard embeds (mirrors middleware.ts).
-  "/hrms/employee": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-
-  // ── Shared pages — middleware protects them (session required) but does
-  //    not role-gate them, so every role may pass the client guard too. ──
-  "/hrms/dashboard": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/employees": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/attendance": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/leaves": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/payroll": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/organization": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/documents": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/assets": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/holidays": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/onboarding": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/probation": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/exit": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/engage": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/tasks": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/tickets": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/tests": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/recruitment": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/performance": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/reports": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-  "/hrms/workflow": ["super_admin", "hr_admin", "admin"],
-  "/hrms/settings": ["super_admin", "hr_admin", "admin", "manager", "employee"],
-};
+// Derived from lib/route-gates.ts — the single source shared with proxy.ts.
+// Do not edit this table directly; edit ROLE_GATED_PAGES there.
+export const ROUTE_ACCESS: Record<string, Role[]> = ROLE_GATED_PAGES as Record<string, Role[]>;
 
 export function hasPermission(userRole: string, permissionKey: string, rolePermissions?: Record<string, string[]>): boolean {
   const role = normalizeRole(userRole);

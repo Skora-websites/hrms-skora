@@ -6,10 +6,12 @@ import { getAuditLogs } from "@/services/hrm/audit";
 export const GET = withErrorHandler(async (request: NextRequest) => {
   const auth = await requireAuth();
   if (isErrorResponse(auth)) return auth;
-  // Audit logs expose security-relevant events — HR-level and above only.
-  // Managers must not see org-wide audit history; the CEO page is the
-  // only consumer in the UI (nav-gated to super_admin).
-  if (!["super_admin", "hr_admin", "admin"].includes(auth.role)) {
+  // Audit logs expose security-relevant events — CEO and auditor only
+  // (docs/permissions.md §2). HR admins are the SUBJECT of many audit rows
+  // (role changes, PII reveals) and must not review their own trail; the
+  // auditor role exists precisely for independent review. The CEO page is
+  // the only UI consumer (nav-gated to super_admin).
+  if (!["super_admin", "auditor"].includes(auth.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   const { searchParams } = new URL(request.url);

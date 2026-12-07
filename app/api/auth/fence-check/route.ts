@@ -32,7 +32,10 @@ export async function GET(request: NextRequest) {
     }
 
     const db = await getDb();
-    if (!db) return NextResponse.json({ required: false, role: null });
+    // 503 (not 200+false): lets the Edge middleware distinguish "no fence"
+    // from "could not check" and fail CLOSED on the forced-password-change
+    // fence when the database is erroring (see security.md S5).
+    if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
 
     const session = await db.collection("sessions").findOne({
       token: sessionToken,
@@ -69,8 +72,10 @@ export async function GET(request: NextRequest) {
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch {
-    // Fail open is intentional: an outage must not lock everyone into the
-    // fence page. The cookie-based fence remains in place as first line.
-    return NextResponse.json({ required: false, role: null });
+    // DB error → 503 so the Edge middleware fails CLOSED on this fence.
+    // (A network-level failure between middleware and this endpoint is
+    // handled by the middleware's own try/catch, which fails open only on
+    // transport errors.)
+    return NextResponse.json({ error: "Fence check failed" }, { status: 503 });
   }
 }

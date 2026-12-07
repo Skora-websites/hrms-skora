@@ -2,25 +2,32 @@ import { NextRequest, NextResponse } from "next/server";
 import { executeShiftAutoPunchout } from "@/services/hrm/automations/autopunchout";
 import { executeMonthlyLeaveAccrual } from "@/services/hrm/automations/leave-accrual";
 import { executeLateMarkDeductions } from "@/services/hrm/automations/late-mark-deduction";
+import { executeAuditLogRetention } from "@/services/hrm/automations/retention";
 import { requireHrLevel, isErrorResponse } from "@/lib/api-auth";
 import { getDb } from "@/lib/db/mysql";
 
-const CRON_SECRET = process.env.CRON_SECRET || "skora-hrms-cron-secret-2026";
+// Fail-closed: no hardcoded fallback. If CRON_SECRET is not configured on the
+// deployment, secret-based cron authentication is disabled entirely and only
+// an active HR-level web session can trigger jobs. Never commit a default
+// secret — set CRON_SECRET in the environment (aaPanel env / .env.local).
+const CRON_SECRET = process.env.CRON_SECRET || "";
 
 async function isAuthorized(request: NextRequest): Promise<boolean> {
-  // 1. Check Bearer CRON_SECRET header (for aaPanel curl / webhooks)
-  const authHeader = request.headers.get("authorization");
-  if (authHeader && authHeader.startsWith("Bearer ")) {
-    const token = authHeader.slice(7).trim();
-    if (token === CRON_SECRET) {
+  if (CRON_SECRET) {
+    // 1. Check Bearer CRON_SECRET header (for aaPanel curl / webhooks)
+    const authHeader = request.headers.get("authorization");
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      const token = authHeader.slice(7).trim();
+      if (token === CRON_SECRET) {
+        return true;
+      }
+    }
+
+    // 2. Check query param secret (optional aaPanel fallback: ?secret=...)
+    const querySecret = request.nextUrl.searchParams.get("secret");
+    if (querySecret && querySecret === CRON_SECRET) {
       return true;
     }
-  }
-
-  // 2. Check query param secret (optional aaPanel fallback: ?secret=...)
-  const querySecret = request.nextUrl.searchParams.get("secret");
-  if (querySecret && querySecret === CRON_SECRET) {
-    return true;
   }
 
   // 3. Check active HR Admin / Super Admin web session
@@ -97,6 +104,39 @@ async function handleJobExecution(request: NextRequest) {
   const tenantId = "default";
   const results: Record<string, any> = {};
 
+  // ── Job lock (Phase 6) ────────────────────────────────────────
+  // Overlapping cron triggers (aaPanel retries, manual + scheduled at once)
+  // would double-run automations: two auto-punchouts, two accrual passes.
+  // A "running" cron_job_logs row younger than the lock window blocks a
+  // second execution; stale rows (crashed runs) expire silently.
+  const lockName = job || "all";
+  const LOCK_WINDOW_MS = 15 * 60 * 1000;
+  const db = await getDb();
+  if (!db) return NextResponse.json({ error: "Database not available" }, { status: 503 });
+  const recentRunning = await db.collection("cron_job_logs").findOne({
+    jobName: lockName,
+    status: "running",
+    executedAt: { $gt: new Date(Date.now() - LOCK_WINDOW_MS) },
+  });
+  if (recentRunning && !force) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: `Job "${lockName}" is already running (started ${recentRunning.executedAt}). Pass force=true to override.`,
+        code: "JOB_ALREADY_RUNNING",
+      },
+      { status: 409 }
+    );
+  }
+  const lockInsert = await db.collection("cron_job_logs").insertOne({
+    tenantId,
+    jobName: lockName,
+    status: "running",
+    executedAt: new Date(),
+    payload: { force, dryRun, startedAt: new Date().toISOString() },
+  } as any);
+  const lockId = lockInsert.insertedId;
+
   try {
     if (job === "auto-punchout" || job === "all" || !job) {
       results.autoPunchout = await executeShiftAutoPunchout(tenantId, { forceAll: force });
@@ -110,7 +150,19 @@ async function handleJobExecution(request: NextRequest) {
       results.lateMarkDeductions = await executeLateMarkDeductions(tenantId, { dryRun });
     }
 
+    if (job === "audit-retention" || job === "all") {
+      results.auditRetention = await executeAuditLogRetention(tenantId, { dryRun });
+    }
+
     const durationMs = Date.now() - startTime;
+
+    // Release the lock as success (best-effort).
+    try {
+      await db.collection("cron_job_logs").updateOne(
+        { _id: lockId },
+        { $set: { status: "success", payload: { durationMs, finishedAt: new Date().toISOString() } } }
+      );
+    } catch { /* best-effort */ }
 
     return NextResponse.json({
       success: true,
@@ -120,6 +172,13 @@ async function handleJobExecution(request: NextRequest) {
       results,
     });
   } catch (error: any) {
+    // Release the lock as failed (best-effort) so the next trigger can run.
+    try {
+      await db.collection("cron_job_logs").updateOne(
+        { _id: lockId },
+        { $set: { status: "failed", payload: { error: String(error?.message || error), finishedAt: new Date().toISOString() } } }
+      );
+    } catch { /* best-effort */ }
     return NextResponse.json(
       {
         success: false,

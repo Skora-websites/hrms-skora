@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireHrLevel, isErrorResponse } from "@/lib/api-auth";
 import { withErrorHandler, badRequest, notFound, forbidden } from "@/lib/api-handler";
+import { checkRateLimit, clientIp } from "@/lib/rate-limit";
 import { getDb } from "@/lib/db/mongo-helper";
 import { isSensitiveField, revealToken } from "@/lib/pii-masking";
 import { recordAuditLog } from "@/services/hrm/audit";
@@ -22,6 +23,20 @@ import { ObjectId } from "@/lib/db/mysql";
 export const POST = withErrorHandler(async (request: NextRequest) => {
   const auth = await requireHrLevel();
   if (isErrorResponse(auth)) return auth;
+
+  // Rate limit: PII reveal is the most sensitive read in the system.
+  // 30 reveals / 15 min per actor+IP is far above legitimate HR review flow
+  // but stops bulk enumeration scripting. (security.md S3)
+  const limit = await checkRateLimit(
+    `reveal:${auth.userId}|${clientIp(request.headers)}`,
+    { max: 30, windowMs: 15 * 60 * 1000, lockoutMs: 15 * 60 * 1000 }
+  );
+  if (limit.locked) {
+    return NextResponse.json(
+      { error: `Too many reveal requests. Retry in ${Math.ceil(limit.retryAfterSec / 60)} minute(s).` },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } }
+    );
+  }
 
   const body = await request.json().catch(() => null);
   const taskId = body?.taskId;

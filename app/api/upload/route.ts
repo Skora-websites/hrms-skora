@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db/mongo-helper";
 import { requireAuth, isErrorResponse } from "@/lib/api-auth";
 import { validateUpload } from "@/lib/upload-security";
+import { checkRateLimit, clientIp } from "@/lib/rate-limit";
 
 /**
  * GET /api/upload?userId=xxx — Load profile image for a user
@@ -44,6 +45,18 @@ export async function POST(request: NextRequest) {
   try {
     const auth = await requireAuth();
     if (isErrorResponse(auth)) return auth;
+
+    // Rate limit uploads per user+IP: 20 / 15 min (security.md S3).
+    const limit = await checkRateLimit(
+      `upload:${auth.userId}|${clientIp(request.headers)}`,
+      { max: 20, windowMs: 15 * 60 * 1000, lockoutMs: 15 * 60 * 1000 }
+    );
+    if (limit.locked) {
+      return NextResponse.json(
+        { error: `Too many uploads. Retry in ${Math.ceil(limit.retryAfterSec / 60)} minute(s).` },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } }
+      );
+    }
 
     const contentType = request.headers.get("content-type") || "";
     if (!contentType.includes("multipart/form-data") && !contentType.includes("application/x-www-form-urlencoded")) {
