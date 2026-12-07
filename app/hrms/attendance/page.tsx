@@ -44,6 +44,26 @@ export default function AttendancePage() {
   useEffect(() => {
     loadAttendance();
 
+    let interval: ReturnType<typeof setInterval> | null = setInterval(loadAttendance, 60000);
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (interval) { clearInterval(interval); interval = null; }
+      } else {
+        loadAttendance();
+        if (!interval) interval = setInterval(loadAttendance, 60000);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      if (interval) clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     const interval = setInterval(() => {
       loadAttendance(true);
     }, 10000);

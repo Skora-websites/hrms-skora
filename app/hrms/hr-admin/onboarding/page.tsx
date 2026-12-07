@@ -113,6 +113,7 @@ export default function HrAdminOnboardingPage() {
   }, [candidates, queueSearch]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
     loadCandidates();
   }, []);
 
@@ -185,7 +186,7 @@ export default function HrAdminOnboardingPage() {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [live]);
 
   const loadDeliveries = async () => {

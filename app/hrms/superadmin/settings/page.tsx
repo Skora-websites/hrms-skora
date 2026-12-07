@@ -344,7 +344,7 @@ export default function SuperAdminSettingsPage() {
         {/* ═══ Office Geofencing & Location Verification ═══ */}
         <SettingsSection
           title="Office Geofencing & Location Verification"
-          icon={<MapPin className="h-5 w-5 text-indigo-500" />}
+          icon={<MapPin className="h-5 w-5 text-primary" />}
           description="Configure GPS boundary coordinates, punch radius, and remote attendance verification"
         >
           <div className="space-y-4">
@@ -403,8 +403,8 @@ export default function SuperAdminSettingsPage() {
               <Toggle checked={allowRemotePunch} onChange={setAllowRemotePunch} />
             </SettingsRow>
 
-            <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/20">
-              <p className="text-[11px] text-indigo-700 dark:text-indigo-300 font-semibold">
+            <div className="p-3 rounded-xl bg-primary/5 dark:bg-primary/10 border border-primary/20 dark:border-primary/20">
+              <p className="text-[11px] text-primary dark:text-teal-300 font-semibold">
                 Geofence coordinates are verified using high-precision Haversine geodesic distance against the browser navigator geolocation. Employees within {geofenceRadius}m are logged as <strong>IN_OFFICE</strong>; authorized remote workers outside are marked <strong>REMOTE</strong>.
               </p>
             </div>

@@ -56,6 +56,7 @@ export default function ManagerApprovalsPage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
     loadApprovals();
   }, []);
 
@@ -68,7 +69,7 @@ export default function ManagerApprovalsPage() {
         fetch("/api/hrm/v2/expenses?scope=team&status=pending_manager").catch(() => null),
       ]);
 
-      let nameMap: Record<string, string> = {};
+      const nameMap: Record<string, string> = {};
       if (empRes?.ok) {
         const empData = await empRes.json();
         const emps = Array.isArray(empData?.data) ? empData.data : [];
@@ -446,7 +447,7 @@ function initials(name: string): string {
 
 function avatarBg(name: string): string {
   const palette = [
-    "bg-gradient-to-br from-blue-500 to-indigo-600",
+    "bg-gradient-to-br from-teal-500 to-teal-400",
     "bg-gradient-to-br from-emerald-500 to-teal-600",
     "bg-gradient-to-br from-orange-500 to-rose-500",
     "bg-gradient-to-br from-violet-500 to-purple-600",

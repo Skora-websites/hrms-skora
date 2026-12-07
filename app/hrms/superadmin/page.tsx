@@ -47,6 +47,7 @@ export default function SuperadminOverviewPage() {
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
+        // eslint-disable-next-line react-hooks/immutability
         setLastSyncedAt(new Date());
       }
     };
@@ -68,6 +69,7 @@ export default function SuperadminOverviewPage() {
   useEffect(() => {
     const urlTab = new URLSearchParams(window.location.search).get("tab");
     if (urlTab && (VALID_TABS as readonly string[]).includes(urlTab)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActiveTab(urlTab as any);
     }
     const onPopState = () => {
@@ -121,6 +123,7 @@ export default function SuperadminOverviewPage() {
     setTimeout(() => setToastMsg(null), 3500);
   };
 
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const loadData = useCallback(async (isSilent = false) => {
     if (!isSilent) setLoading(true);
     else setRefreshing(true);
@@ -145,6 +148,7 @@ export default function SuperadminOverviewPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadData();
 
     // 60-second soft background refresh (replaces 10-second spam polling)

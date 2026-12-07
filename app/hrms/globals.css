@@ -1,5 +1,5 @@
 /* Hallmark · built: the project · redesign: full · HRMS enterprise portal · scope: app */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
 @import "tailwindcss";
 
 /* ── Tailwind v4 Dark Mode Variant ────────────────────────
@@ -13,45 +13,47 @@
    color and gradient endpoints. JS sets these on <html>
    whenever the user picks a new theme color.               */
 :root {
-  --gradient-primary-start: #1e40af;
-  --gradient-primary-end: #2563eb;
-  --gradient-info-start: #0284c7;
-  --gradient-info-end: #0ea5e9;
-  --gradient-success-start: #059669;
-  --gradient-success-end: #10b981;
-  --gradient-warning-start: #d97706;
-  --gradient-warning-end: #f59e0b;
-  --gradient-danger-start: #dc2626;
-  --gradient-danger-end: #ef4444;
-  --gradient-dark-start: #0f172a;
-  --gradient-dark-end: #1e293b;
+  --gradient-primary-start: #0F766E;
+  --gradient-primary-end: #14B8A6;
+  --gradient-info-start: #0D9488;
+  --gradient-info-end: #67E8F9;
+  --gradient-success-start: #10B981;
+  --gradient-success-end: #34D399;
+  --gradient-warning-start: #F59E0B;
+  --gradient-warning-end: #FBBF24;
+  --gradient-danger-start: #EF4444;
+  --gradient-danger-end: #F87171;
+  --gradient-dark-start: #0F172A;
+  --gradient-dark-end: #1E293B;
 }
 
 /* Custom theme tokens */
 @theme {
   --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
-  /* Brand colors */
-  --color-primary: #2563eb;
-  --color-primary-50: #eff6ff;
-  --color-primary-100: #dbeafe;
-  --color-primary-200: #bfdbfe;
-  --color-primary-300: #93c5fd;
-  --color-primary-400: #60a5fa;
-  --color-primary-500: #3b82f6;
-  --color-primary-600: #2563eb;
-  --color-primary-700: #1d4ed8;
-  --color-primary-800: #1e40af;
-  --color-primary-900: #1e3a8a;
+  /* Brand colors — HRMS PWA Design System */
+  --color-primary: #0F766E;
+  --color-primary-50: #F0FDFA;
+  --color-primary-100: #E6F7F5;
+  --color-primary-200: #CCF2F1;
+  --color-primary-300: #99E9EB;
+  --color-primary-400: #66E0E6;
+  --color-primary-500: #0F766E;
+  --color-primary-600: #0D5F58;
+  --color-primary-700: #0C5A53;
+  --color-primary-800: #0A453E;
+  --color-primary-900: #083029;
 
-  --color-secondary: #64748b;
-  --color-success: #10b981;
-  --color-info: #0ea5e9;
-  --color-warning: #f59e0b;
-  --color-danger: #ef4444;
-  --color-dark: #0f172a;
-  --color-light: #f1f5f9;
-  --color-muted: #67748e;
+  --color-secondary: #334155;
+  --color-accent: #EA580C;
+  --color-success: #10B981;
+  --color-info: #0D9488;
+  --color-warning: #F59E0B;
+  --color-danger: #EF4444;
+  --color-dark: #0F172A;
+  --color-light: #F8FAFC;
+  --color-muted: #F1F5F9;
+  --color-muted-foreground: #475569;
 
   /* Gray scale */
   --color-gray-100: #f8f9fa;
@@ -162,7 +164,7 @@
 
 /* Subtle icon tint backgrounds */
 @utility bg-gradient-primary-subtle {
-  background: color-mix(in srgb, var(--color-primary, #2563eb) 12%, transparent);
+  background: color-mix(in srgb, var(--color-primary, #0F766E) 12%, transparent);
 }
 
 @utility bg-gradient-success-subtle {
@@ -226,62 +228,64 @@
 .animate-section-stagger > *:nth-child(4) { animation-delay: 120ms; }
 .animate-section-stagger > *:nth-child(5) { animation-delay: 160ms; }
 .animate-section-stagger > *:nth-child(6) { animation-delay: 200ms; }
+/*
 
-/* CSS Variables for dynamic theming (light/dark) */
+* CSS Variables for dynamic theming (light/dark) — HRMS PWA Design System
+*/
 :root {
-  --background: 216 28% 97%;
-  --foreground: 222 47% 11%;
-  --card: 0 0% 100%;
-  --card-foreground: 222 47% 11%;
-  --border: 214 25% 86%;
-  --input: 214 25% 86%;
-  --ring: 221.2 83.2% 53.3%;
-  --muted: 214 30% 93%;
-  --muted-foreground: 215 25% 35%;
-  --primary: 221.2 83.2% 53.3%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 214 30% 93%;
-  --secondary-foreground: 222 47% 11%;
-  --accent: 214 30% 93%;
-  --accent-foreground: 222 47% 11%;
-  --destructive: 0 84.2% 60.2%;
+  --background: 210 40% 98%; /* #F8FAFC */
+  --foreground: 222 47% 11%; /* #0F172A */
+  --card: 0 0% 100%; /* #FFFFFF */
+  --card-foreground: 222 47% 11%; /* #0F172A */
+  --border: 214 32% 91%; /* #CBD5E1 */
+  --input: 214 32% 91%;
+  --ring: 175 77% 26%; /* #0F766E */
+  --muted: 210 40% 96%; /* #F1F5F9 */
+  --muted-foreground: 215 19% 35%; /* #475569 */
+  --primary: 175 77% 26%; /* #0F766E */
+  --primary-foreground: 0 0% 100%; /* #FFFFFF */
+  --secondary: 210 40% 96%; /* #F1F5F9 */
+  --secondary-foreground: 215 25% 27%; /* #334155 */
+  --accent: 21 90% 48%; /* #EA580C */
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 84% 60%; /* #EF4444 */
   --destructive-foreground: 0 0% 100%;
   --sidebar: 0 0% 100%;
   --sidebar-foreground: 222 47% 11%;
-  --sidebar-border: 214 25% 88%;
-  --sidebar-accent: 214 30% 94%;
-  --sidebar-accent-foreground: 222 47% 11%;
-  --sidebar-primary: 221.2 83.2% 53.3%;
+  --sidebar-border: 214 32% 91%;
+  --sidebar-accent: 166 76% 97%; /* #F0FDFA */
+  --sidebar-accent-foreground: 175 77% 26%;
+  --sidebar-primary: 175 77% 26%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-ring: 221.2 83.2% 53.3%;
+  --sidebar-ring: 175 77% 26%;
 }
 
 .dark {
-  --background: 222 47% 6%;
-  --foreground: 210 40% 98%;
-  --card: 222 47% 9%;
+  --background: 222 84% 5%; /* #020617 */
+  --foreground: 210 40% 98%; /* #F8FAFC */
+  --card: 222 47% 11%; /* #0F172A */
   --card-foreground: 210 40% 98%;
-  --border: 217 33% 18%;
-  --input: 217 33% 18%;
-  --ring: 217.2 91.2% 59.8%;
-  --muted: 220 35% 13%;
-  --muted-foreground: 215 20% 74%;
-  --primary: 217.2 91.2% 59.8%;
-  --primary-foreground: 222 47% 11%;
-  --secondary: 220 35% 13%;
+  --border: 217 33% 17%; /* #334155 */
+  --input: 217 33% 17%;
+  --ring: 199 92% 60%; /* #38BDF8 */
+  --muted: 217 33% 17%; /* #334155 */
+  --muted-foreground: 215 20% 65%; /* #94A3B8 */
+  --primary: 175 77% 26%; /* #0F766E */
+  --primary-foreground: 0 0% 100%;
+  --secondary: 217 33% 17%;
   --secondary-foreground: 210 40% 98%;
-  --accent: 220 35% 15%;
-  --accent-foreground: 210 40% 98%;
-  --destructive: 0 62.8% 50.6%;
+  --accent: 21 90% 48%; /* #EA580C */
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 63% 31%;
   --destructive-foreground: 210 40% 98%;
-  --sidebar: 222 47% 7%;
+  --sidebar: 222 84% 5%;
   --sidebar-foreground: 210 40% 98%;
-  --sidebar-border: 217 33% 16%;
-  --sidebar-accent: 220 35% 13%;
+  --sidebar-border: 217 33% 17%;
+  --sidebar-accent: 217 33% 14%;
   --sidebar-accent-foreground: 210 40% 98%;
-  --sidebar-primary: 217.2 91.2% 59.8%;
-  --sidebar-primary-foreground: 222 47% 11%;
-  --sidebar-ring: 217.2 91.2% 59.8%;
+  --sidebar-primary: 175 77% 26%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-ring: 199 92% 60%;
 }
 
 /* Base layer — with smooth theme transitions */
@@ -321,7 +325,7 @@
 
 /* Gradient backgrounds */
 @utility bg-gradient-primary {
-  background: linear-gradient(310deg, var(--gradient-primary-start, #1e40af), var(--gradient-primary-end, #2563eb));
+  background: linear-gradient(310deg, var(--gradient-primary-start, #0F766E), var(--gradient-primary-end, #14B8A6));
 }
 
 @utility bg-gradient-info {
@@ -346,7 +350,7 @@
 
 /* Gradient text */
 @utility text-gradient {
-  background: linear-gradient(310deg, var(--gradient-primary-start, #1e40af), var(--gradient-primary-end, #2563eb));
+  background: linear-gradient(310deg, var(--gradient-primary-start, #0F766E), var(--gradient-primary-end, #14B8A6));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;

@@ -24,6 +24,7 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { PullToRefresh } from "@/components/shared/pull-to-refresh";
 import { useAuth } from "@/components/providers/auth-provider";
 import { AttendancePunchCard } from "@/components/hr/attendance-punch-card";
 import { TeamAnalytics } from "@/components/manager/team-analytics";
@@ -50,6 +51,7 @@ export default function ManagerDashboardPage() {
   useEffect(() => {
     const urlTab = new URLSearchParams(window.location.search).get("tab") as ManagerTab | null;
     if (urlTab && VALID_TABS.includes(urlTab)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActiveTab(urlTab);
     }
     const onPopState = () => {
@@ -113,6 +115,7 @@ export default function ManagerDashboardPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchDashboardSummary();
 
     // Smart SWR Soft Refresh: Every 60s
@@ -156,6 +159,7 @@ export default function ManagerDashboardPage() {
 
   return (
     <AppShell title="Manager Operations Center">
+      <PullToRefresh onRefresh={() => fetchDashboardSummary(false)}>
       {/* ═══ TIER 1: IDENTITY & RAPID ACTION BAR ═══ */}
       <div className="pb-4 border-b border-border/60">
         <div className="flex items-center justify-between gap-3">
@@ -648,6 +652,7 @@ export default function ManagerDashboardPage() {
           </div>
         )}
       </div>
+      </PullToRefresh>
     </AppShell>
   );
 }

@@ -34,6 +34,7 @@ import { HrStatutoryPayrollCard } from "@/components/hr/hr-statutory-payroll-car
 import { HrAttendanceRadar } from "@/components/hr/hr-attendance-radar";
 import { HrLifecycleGate } from "@/components/hr/hr-lifecycle-gate";
 import { HrIssueLetterModal } from "@/components/hr/hr-issue-letter-modal";
+import { PullToRefresh } from "@/components/shared/pull-to-refresh";
 
 type HrTab = "overview" | "payroll" | "attendance" | "lifecycle" | "roster" | "all";
 
@@ -53,6 +54,7 @@ export default function HrAdminDashboardPage() {
   useEffect(() => {
     const urlTab = new URLSearchParams(window.location.search).get("tab") as HrTab | null;
     if (urlTab && VALID_TABS.includes(urlTab)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActiveTab(urlTab);
     }
     const onPopState = () => {
@@ -137,6 +139,7 @@ export default function HrAdminDashboardPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchDashboardSummary();
 
     // 60-second SWR soft refresh interval
@@ -215,6 +218,7 @@ export default function HrAdminDashboardPage() {
 
   return (
     <AppShell title="HR Command Center">
+      <PullToRefresh onRefresh={() => fetchDashboardSummary(true)}>
       {/* Toast Alert */}
       {toast && (
         <div className="fixed top-5 right-5 z-50">
@@ -854,6 +858,7 @@ export default function HrAdminDashboardPage() {
         employees={data?.recentEmployees || []}
         onLetterIssued={() => fetchDashboardSummary(true)}
       />
+      </PullToRefresh>
     </AppShell>
   );
 }

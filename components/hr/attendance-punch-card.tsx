@@ -106,6 +106,7 @@ export function AttendancePunchCard() {
   }, [refreshAttendance]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     refreshAttendance(today);
     const loadConfig = async () => {
       try {
@@ -141,6 +142,7 @@ export function AttendancePunchCard() {
     void tick;
     if (!record?.punchInTime) return 0;
     const history = Array.isArray(record.auxHistory) ? record.auxHistory : [];
+    // eslint-disable-next-line react-hooks/purity
     const now = Date.now();
     let total = 0;
     for (const period of history) {

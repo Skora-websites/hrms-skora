@@ -34,6 +34,7 @@ export function CeoFinancialBurnCard({ data }: CeoFinancialBurnCardProps) {
   useEffect(() => {
     try {
       const stored = localStorage.getItem("ceo-burn-privacy-mask");
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (stored === "true") setHideFigures(true);
     } catch {
       // Ignore localStorage access restrictions

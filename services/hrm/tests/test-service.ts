@@ -339,7 +339,7 @@ export async function getTestCandidateProgress(
   if (!db) return [];
 
   // 1. Fetch targeted candidates from users collection
-  let usersQuery: any = { status: { $ne: "archived" } };
+  const usersQuery: any = { status: { $ne: "archived" } };
   if (test.targetType === "SPECIFIC_USERS" && test.targetUserIds?.length) {
     const ids = test.targetUserIds.map((id) =>
       ObjectId.isValid(id) ? new ObjectId(id) : id

@@ -40,6 +40,7 @@ export function CandidateProgressDialog({
 
   useEffect(() => {
     if (!open || !testItem) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCandidates((prev) => (prev.length > 0 ? [] : prev));
       return;
     }

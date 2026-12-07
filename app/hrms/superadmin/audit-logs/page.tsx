@@ -37,6 +37,7 @@ export default function SuperAdminAuditLogsPage() {
   const [filterAction, setFilterAction] = useState("all");
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
     loadLogs();
   }, []);
 

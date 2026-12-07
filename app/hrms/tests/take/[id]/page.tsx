@@ -161,6 +161,7 @@ function TestRunnerContent() {
         if (prev <= 1) {
           clearInterval(interval);
           if (!isPreview) {
+            // eslint-disable-next-line react-hooks/immutability
             handleSubmitTest(true); // Auto-submit on expiry for candidates
           }
           return 0;

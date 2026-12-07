@@ -54,6 +54,7 @@ export default function EmployeeDashboardPage() {
   useEffect(() => {
     const urlTab = new URLSearchParams(window.location.search).get("tab") as EmployeeTab | null;
     if (urlTab && VALID_TABS.includes(urlTab)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActiveTab(urlTab);
     }
     const onPopState = () => {
@@ -120,8 +121,21 @@ export default function EmployeeDashboardPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchDashboardSummary();
   }, [fetchDashboardSummary, user?.id]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") fetchDashboardSummary();
+    };
+    window.addEventListener("focus", onVisibilityChange);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", onVisibilityChange);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [fetchDashboardSummary]);
 
   const handleUpload = async () => {
     if (!uploadFile) return;

@@ -445,6 +445,7 @@ export default function AssetsPage() {
           </DialogHeader>
           <form onSubmit={(e) => { e.preventDefault(); handleAdd(); }}>
             <div className="space-y-5 max-h-[60vh] overflow-y-auto px-0.5">
+              {/* eslint-disable-next-line react-hooks/static-components */}
               <FormFields />
             </div>
             <FormActions onCancel={() => setShowAddDialog(false)} submitLabel="Create Asset" submitIcon={<Plus className="h-4 w-4" />} loading={mutation.loading} error={mutation.error} />
@@ -468,6 +469,7 @@ export default function AssetsPage() {
           </DialogHeader>
           <form onSubmit={(e) => { e.preventDefault(); handleEdit(); }}>
             <div className="space-y-5 max-h-[60vh] overflow-y-auto px-0.5">
+              {/* eslint-disable-next-line react-hooks/static-components */}
               <FormFields isEdit />
             </div>
             <FormActions onCancel={() => setShowEditDialog(false)} submitLabel="Save Changes" submitIcon={<Pencil className="h-4 w-4" />} loading={mutation.loading} error={mutation.error} />

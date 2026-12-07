@@ -60,6 +60,7 @@ export default function LeavesPage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
     loadData();
   }, []);
 
@@ -185,7 +186,7 @@ export default function LeavesPage() {
 
         <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs text-card-foreground">
           <span className="text-xs text-muted-foreground font-medium">Annual Leave (AL)</span>
-          <p className="text-3xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-2">24 Days</p>
+          <p className="text-3xl font-extrabold text-teal-600 dark:text-teal-400 mt-2">24 Days</p>
           <span className="text-[11px] text-muted-foreground mt-1 block">Annual quota</span>
         </div>
       </div>

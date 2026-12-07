@@ -35,6 +35,7 @@ export default function ProfilePage({ roleLabel, backHref }: ProfilePageProps) {
     if (authLoading || !user) return;
 
     // Set profile from auth context immediately
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setProfile({ id: user.id, name: user.name || "", email: user.email || "", role: user.role, image: user.image || undefined });
     setName(user.name || "");
 

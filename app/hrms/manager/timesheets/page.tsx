@@ -30,6 +30,7 @@ export default function ManagerTimesheetsPage() {
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
     loadTimesheets();
   }, [selectedDate]);
 

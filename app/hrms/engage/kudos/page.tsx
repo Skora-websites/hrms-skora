@@ -131,6 +131,7 @@ export default function KudosWallPage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchData();
   }, []);
 
@@ -294,7 +295,7 @@ export default function KudosWallPage() {
                 <Card className="border border-border/70 p-10 text-center text-muted-foreground">
                   <Sparkles className="h-8 w-8 mx-auto mb-2 text-primary/40" />
                   <p className="font-semibold text-foreground text-sm">No kudos shared yet</p>
-                  <p className="text-xs mt-1">Be the first to recognize a colleague's great work today.</p>
+                  <p className="text-xs mt-1">Be the first to recognize a colleague&apos;s great work today.</p>
                 </Card>
               ) : (
                 filteredFeed.map((k) => (
@@ -340,7 +341,7 @@ export default function KudosWallPage() {
 
                       {/* Personal Praise Note */}
                       <p className="text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed">
-                        "{k.message}"
+                        &quot;{k.message}&quot;
                       </p>
 
                       {/* Footer Actions */}

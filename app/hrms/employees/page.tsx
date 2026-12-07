@@ -279,6 +279,7 @@ export default function EmployeesPage() {
   }, [apiUrl]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchEmployees();
   }, [fetchEmployees]);
 

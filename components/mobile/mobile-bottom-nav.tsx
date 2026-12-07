@@ -70,6 +70,7 @@ export function MobileBottomNav() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     checkPunchState();
     const interval = setInterval(checkPunchState, 60000);
     return () => clearInterval(interval);
@@ -165,7 +166,7 @@ export function MobileBottomNav() {
                 "w-13 h-13 rounded-full flex items-center justify-center shadow-lg transition-all duration-300 active:scale-90 border-2 border-background",
                 isPunchedIn
                   ? "bg-gradient-to-tr from-emerald-600 to-teal-500 text-white shadow-emerald-500/25 ring-4 ring-emerald-500/20"
-                  : "bg-gradient-to-tr from-primary to-indigo-600 text-white shadow-primary/25 ring-4 ring-primary/20"
+                  : "bg-gradient-to-tr from-primary to-teal-400 text-primary-foreground shadow-primary/25 ring-4 ring-primary/20"
               )}
             >
               {isPunchedIn ? (

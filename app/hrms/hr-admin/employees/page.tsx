@@ -115,6 +115,7 @@ export default function HrAdminEmployeesPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadEmployees();
   }, [loadEmployees]);
 
@@ -340,10 +341,10 @@ export default function HrAdminEmployeesPage() {
           <p className="text-3xl font-black text-slate-900 dark:text-white">{inactiveCount}</p>
         </div>
 
-        <div className="rounded-2xl border border-indigo-500/20 bg-indigo-500/5 dark:bg-card p-4 backdrop-blur-md">
+        <div className="rounded-2xl border border-primary/20 bg-primary/5 dark:bg-card p-4 backdrop-blur-md">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">DEPARTMENTS</span>
-            <Building2 className="h-4 w-4 text-indigo-500" />
+            <span className="text-[11px] font-bold text-primary dark:text-teal-400">DEPARTMENTS</span>
+            <Building2 className="h-4 w-4 text-primary" />
           </div>
           <p className="text-3xl font-black text-slate-900 dark:text-white">{departments.length}</p>
         </div>

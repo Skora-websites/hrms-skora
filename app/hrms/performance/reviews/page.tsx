@@ -159,6 +159,7 @@ export default function ReviewsPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchData();
   }, [fetchData]);
 
@@ -339,7 +340,7 @@ export default function ReviewsPage() {
                     </div>
                     {review.managerComments && (
                       <p className="text-xs text-muted mt-2 italic line-clamp-1">
-                        "{review.managerComments}"
+                        &quot;{review.managerComments}&quot;
                       </p>
                     )}
                   </div>

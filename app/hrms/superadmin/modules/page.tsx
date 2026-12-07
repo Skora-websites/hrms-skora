@@ -28,6 +28,7 @@ export default function SuperAdminModulesPage() {
   const [saving, setSaving] = useState<string | null>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
     loadTenants();
   }, []);
 

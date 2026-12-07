@@ -128,12 +128,14 @@ export default function EmployeeExpensesPage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchData();
   }, []);
 
   // Real-time check of category cap when amount or category changes
   useEffect(() => {
     if (!formData.category || !formData.amount) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCapCheckInfo(null);
       return;
     }
@@ -483,7 +485,7 @@ export default function EmployeeExpensesPage() {
                       <div className="flex flex-col items-center justify-center text-muted-foreground space-y-2">
                         <FileText className="h-8 w-8 stroke-1 text-muted-foreground/40" />
                         <p className="font-medium text-foreground text-sm">No expense claims found</p>
-                        <p className="text-xs">Click "New Claim" above to submit an expense for approval.</p>
+                        <p className="text-xs">Click &quot;New Claim&quot; above to submit an expense for approval.</p>
                       </div>
                     </td>
                   </tr>

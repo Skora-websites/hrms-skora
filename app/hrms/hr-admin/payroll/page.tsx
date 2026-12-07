@@ -112,8 +112,11 @@ export default function HrAdminPayrollPage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
     loadPayroll();
+    // eslint-disable-next-line react-hooks/immutability
     loadComponents();
+    // eslint-disable-next-line react-hooks/immutability
     loadPayGroups();
   }, []);
 

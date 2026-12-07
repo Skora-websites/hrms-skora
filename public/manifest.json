@@ -8,8 +8,8 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
-  "background_color": "#ffffff",
-  "theme_color": "#6366f1",
+  "background_color": "#F8FAFC",
+  "theme_color": "#0F766E",
   "lang": "en-IN",
   "dir": "ltr",
   "categories": ["business", "productivity"],
@@ -60,6 +60,41 @@
       "short_name": "Payslips",
       "description": "View and download payslips",
       "url": "/hrms/employee/payslips",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Timesheet",
+      "short_name": "Timesheet",
+      "description": "Log and review your timesheet",
+      "url": "/hrms/employee/timesheet",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Expenses",
+      "short_name": "Expenses",
+      "description": "Submit and track expenses",
+      "url": "/hrms/employee/expenses",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "My Tasks",
+      "short_name": "My Tasks",
+      "description": "View and complete your tasks",
+      "url": "/hrms/employee/my-tasks",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Salary Advance",
+      "short_name": "Salary Advance",
+      "description": "Submit and track salary advance requests",
+      "url": "/hrms/employee/salary-advance",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Performance",
+      "short_name": "Performance",
+      "description": "View performance reviews and goals",
+      "url": "/hrms/performance",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]

@@ -47,7 +47,7 @@ export async function notifyTicketUser(input: TicketNotifyInput) {
             <h2 style="font-size: 18px; font-weight: 700; color: #0f172a; margin: 0 0 12px;">${input.title}</h2>
             <p style="font-size: 14px; line-height: 1.6; color: #475569; margin: 0 0 24px;">${input.body}</p>
             <div>
-              <a href="${ticketLink}" style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 10px 20px; font-size: 14px; font-weight: 600; text-decoration: none; border-radius: 6px;">Open Ticket in HRMS</a>
+              <a href="${ticketLink}" style="display: inline-block; background-color: #0F766E; color: #ffffff; padding: 10px 20px; font-size: 14px; font-weight: 600; text-decoration: none; border-radius: 6px;">Open Ticket in HRMS</a>
             </div>
           </div>
         `,

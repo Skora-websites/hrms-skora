@@ -142,8 +142,8 @@ export function EmployeePerformanceTab({
     const avgReview = overview.averageRating * 20; // convert 5-star to 100%
 
     return [
-      { name: "Overall Score", value: avgScore, fill: "#6366f1" },
-      { name: "Goal Achieved", value: avgGoal, fill: "#3b82f6" },
+      { name: "Overall Score", value: avgScore, fill: "#0F766E" },
+      { name: "Goal Achieved", value: avgGoal, fill: "#14B8A6" },
       { name: "Review Rating", value: avgReview, fill: "#f59e0b" },
     ];
   }, [overview]);

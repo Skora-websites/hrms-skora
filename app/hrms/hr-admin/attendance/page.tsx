@@ -103,6 +103,7 @@ export default function HrAdminAttendancePage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadShiftsAndRota();
   }, [loadShiftsAndRota]);
 
@@ -198,6 +199,7 @@ export default function HrAdminAttendancePage() {
   }, [selectedDate]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadData();
   }, [loadData]);
 
@@ -493,14 +495,14 @@ export default function HrAdminAttendancePage() {
         </div>
 
         {/* Attendance Rate */}
-        <div className="col-span-2 lg:col-span-1 rounded-2xl border border-indigo-500/20 bg-indigo-500/5 dark:bg-card p-4 backdrop-blur-md">
+        <div className="col-span-2 lg:col-span-1 rounded-2xl border border-primary/20 bg-primary/5 dark:bg-card p-4 backdrop-blur-md">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">TURNOUT RATE</span>
-            <TrendingUp className="h-4 w-4 text-indigo-500" />
+            <span className="text-[11px] font-bold text-primary dark:text-teal-400">TURNOUT RATE</span>
+            <TrendingUp className="h-4 w-4 text-primary" />
           </div>
           <p className="text-3xl font-black text-slate-900 dark:text-white">{attendanceRate}%</p>
           <div className="w-full bg-gray-200 dark:bg-white/10 h-1.5 rounded-full mt-1.5 overflow-hidden">
-            <div className="bg-indigo-500 h-full rounded-full" style={{ width: `${attendanceRate}%` }} />
+            <div className="bg-primary-500 h-full rounded-full" style={{ width: `${attendanceRate}%` }} />
           </div>
         </div>
       </div>

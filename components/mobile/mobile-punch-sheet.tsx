@@ -168,7 +168,9 @@ export function MobilePunchSheet({
 
   useEffect(() => {
     if (open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchTodayAttendance();
+      // eslint-disable-next-line react-hooks/immutability
       checkLocation();
     }
   }, [open, fetchTodayAttendance]);

@@ -1,6 +1,9 @@
 "use server";
 
 import { recordPunchIn, recordPunchOut, recordAUXChange, getAttendanceRecords, userDateQuery, type AUXState, type AttendanceRecord } from "@/lib/db/attendance";
+import { logAttendanceAudit } from "@/lib/db/attendance-audit";
+
+import { evaluatePunchStatus } from "@/lib/utils/attendance-rules";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db/mongo-helper";
 import { requireAuth } from "@/lib/api-auth";

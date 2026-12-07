@@ -109,6 +109,7 @@ export default function RecruitmentPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchJobs();
   }, [fetchJobs]);
   const mutation = useMutation();

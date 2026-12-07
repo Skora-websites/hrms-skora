@@ -1,5 +1,8 @@
 /**
  * Server-side attendance rule calculations.
+ *
+ * All time-of-day decisions use Asia/Kolkata (IST) so behavior is consistent
+ * regardless of server timezone.
  */
 
 const DEFAULT_OFFICE_START = 10; // 10:00 AM
@@ -8,15 +11,27 @@ const DEFAULT_HALF_DAY_AFTER = 14.5; // 2:30 PM
 const DEFAULT_OFFICE_END = 19; // 7:00 PM
 const LUNCH_BREAK_MINUTES = 30;
 
+function getISTHour(now: Date): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    minute: "numeric",
+    hour12: false,
+  }).formatToParts(now);
+  const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
+  const m = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+  const hour = h === 24 ? 0 : h;
+  return hour + m / 60;
+}
+
 /**
- * Determine attendance status based on the current time of punch-in.
- * - Before office start: PRESENT
- * - After office start but before late threshold: PRESENT
+ * Determine attendance status based on the current time of punch-in (IST).
+ * - Before or at late threshold: PRESENT
  * - After late threshold but before half-day threshold: LATE
  * - After half-day threshold: HALF_DAY
  */
 export function evaluatePunchStatus(now: Date): "PRESENT" | "LATE" | "HALF_DAY" {
-  const hour = now.getHours() + now.getMinutes() / 60;
+  const hour = getISTHour(now);
   if (hour <= DEFAULT_LATE_AFTER) return "PRESENT";
   if (hour <= DEFAULT_HALF_DAY_AFTER) return "LATE";
   return "HALF_DAY";

@@ -8,20 +8,21 @@ import type { ThemeConfig } from "@/types";
 // for a theme color selection.
 
 export interface ThemeColorPalette {
-  primary: string;        // Main primary color
-  primaryDark: string;     // Darker variant (gradient end)
-  primaryLight: string;    // Light variant (for subtle backgrounds)
-  ring: string;            // Focus ring color
+  primary: string;
+  light: string;
+  dark: string;
+  lighter: string;
+  name: string;
 }
 
 export const THEME_COLORS: Record<string, ThemeColorPalette> = {
-  "#2563eb": { primary: "#2563eb", primaryDark: "#1d4ed8", primaryLight: "#eff6ff", ring: "rgba(37,99,235,0.3)" },
-  "#5e72e4": { primary: "#5e72e4", primaryDark: "#825ee4", primaryLight: "#f0f1fe", ring: "rgba(94,114,228,0.3)" },
-  "#344767": { primary: "#344767", primaryDark: "#212529", primaryLight: "#f0f1f4", ring: "rgba(52,71,103,0.3)" },
-  "#11cdef": { primary: "#11cdef", primaryDark: "#1171ef", primaryLight: "#e8faff", ring: "rgba(17,205,239,0.3)" },
-  "#2dce89": { primary: "#2dce89", primaryDark: "#2dcecc", primaryLight: "#eafbf3", ring: "rgba(45,206,137,0.3)" },
-  "#fb6340": { primary: "#fb6340", primaryDark: "#fbb140", primaryLight: "#fff0eb", ring: "rgba(251,99,64,0.3)" },
-  "#f5365c": { primary: "#f5365c", primaryDark: "#f56036", primaryLight: "#feeff2", ring: "rgba(245,54,92,0.3)" },
+  "#0F766E": { primary: "#0F766E", light: "#CCF2F1", dark: "#0C5A53", lighter: "#F0FDFA", name: "Teal" },
+  "#2563eb": { primary: "#2563eb", light: "#bfdbfe", dark: "#1d4ed8", lighter: "#eff6ff", name: "Blue" },
+  "#6366f1": { primary: "#6366f1", light: "#c7d2fe", dark: "#4f46e5", lighter: "#eef2ff", name: "Indigo" },
+  "#7c3aed": { primary: "#7c3aed", light: "#ddd6fe", dark: "#6d28d9", lighter: "#f5f3ff", name: "Purple" },
+  "#059669": { primary: "#059669", light: "#a7f3d0", dark: "#047857", lighter: "#ecfdf5", name: "Emerald" },
+  "#d97706": { primary: "#d97706", light: "#fde68a", dark: "#b45309", lighter: "#fffbeb", name: "Amber" },
+  "#dc2626": { primary: "#dc2626", light: "#fecaca", dark: "#b91c1c", lighter: "#fef2f2", name: "Red" },
 };
 
 /**
@@ -29,29 +30,50 @@ export const THEME_COLORS: Record<string, ThemeColorPalette> = {
  * Tailwind's `text-primary`, `bg-primary`, etc. all reference
  * `--color-primary` which we override inline so the entire app reacts.
  */
+const PRIMARY_HSL: Record<string, string> = {
+  "#0F766E": "175 77% 26%",
+  "#2563eb": "221.2 83.2% 53.3%",
+  "#6366f1": "238.7 83.5% 66.7%",
+  "#7c3aed": "262.1 83.3% 57.8%",
+  "#059669": "160 84% 39%",
+  "#d97706": "38 92% 50%",
+  "#dc2626": "0 72% 51%",
+};
+
+const GRADIENTS: Record<string, [string, string]> = {
+  "#0F766E": ["#0F766E", "#14B8A6"],
+  "#2563eb": ["#1e40af", "#2563eb"],
+  "#6366f1": ["#4f46e5", "#6366f1"],
+  "#7c3aed": ["#6d28d9", "#7c3aed"],
+  "#059669": ["#047857", "#059669"],
+  "#d97706": ["#b45309", "#d97706"],
+  "#dc2626": ["#b91c1c", "#dc2626"],
+};
+
 function syncPrimaryColorToDOM(color: string) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  const palette = THEME_COLORS[color] || THEME_COLORS["#2563eb"];
+  const palette = THEME_COLORS[color] || THEME_COLORS["#0F766E"];
+  const grad = GRADIENTS[color] || GRADIENTS["#0F766E"];
 
-  // Set the main primary colour — this overrides the :root value
-  // from @theme, making all `text-primary` / `bg-primary` / etc. dynamic.
   root.style.setProperty("--color-primary", palette.primary);
-
-  // Set gradient endpoints for @utility bg-gradient-*
-  root.style.setProperty("--gradient-primary-start", palette.primary);
-  root.style.setProperty("--gradient-primary-end", palette.primaryDark);
-
-  // Set derived shades for primary-50 through primary-900
-  root.style.setProperty("--color-primary-50", palette.primaryLight);
+  root.style.setProperty("--color-primary-50", palette.lighter);
+  root.style.setProperty("--color-primary-100", palette.light);
+  root.style.setProperty("--color-primary-200", palette.light);
   root.style.setProperty("--color-primary-500", palette.primary);
-  root.style.setProperty("--color-primary-600", palette.primaryDark);
+  root.style.setProperty("--color-primary-600", palette.dark);
+  root.style.setProperty("--color-primary-700", palette.dark);
+  root.style.setProperty("--color-ring", palette.primary);
 
-  // Focus ring
-  root.style.setProperty("--color-ring", palette.ring);
+  const hsl = PRIMARY_HSL[color] || PRIMARY_HSL["#0F766E"];
+  root.style.setProperty("--primary", hsl);
+  root.style.setProperty("--ring", hsl);
+  root.style.setProperty("--sidebar-primary", hsl);
+  root.style.setProperty("--sidebar-ring", hsl);
+  root.style.setProperty("--sidebar-accent-foreground", hsl);
 
-  // Primary alpha (used for form fill pulse animation)
-  root.style.setProperty("--color-primary-alpha", palette.ring.replace("0.3", "0.15"));
+  root.style.setProperty("--gradient-primary-start", grad[0]);
+  root.style.setProperty("--gradient-primary-end", grad[1]);
 }
 
 interface ThemeContextType {
@@ -72,7 +94,7 @@ const defaultConfig: ThemeConfig = {
   isSidebarMini: false,
   sidebarMini: false,
   navbarFixed: true,
-  primaryColor: "#2563eb",
+  primaryColor: "#0F766E",
   sidebarType: "bg-white",
 };
 
@@ -98,7 +120,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   // First mount: load persisted config from localStorage
   useEffect(() => {
-    setMounted(true);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMounted(true);;
     const stored = localStorage.getItem("crm-theme");
     if (stored) {
       try {
@@ -114,7 +137,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
     // No stored config or parse failed — ensure default width
     syncSidebarToDOM(false);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);  
 
   // When theme or config changes during the session, persist + sync DOM
   useEffect(() => {

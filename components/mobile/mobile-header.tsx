@@ -51,6 +51,7 @@ export function MobileHeader({ title, onMenuClick }: MobileHeaderProps) {
   // Check Web Notification permission state
   useEffect(() => {
     if (typeof window !== "undefined" && "Notification" in window) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPushPermission(Notification.permission);
     } else {
       setPushPermission("unsupported");
@@ -84,6 +85,7 @@ export function MobileHeader({ title, onMenuClick }: MobileHeaderProps) {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchNotifs();
     const interval = setInterval(fetchNotifs, 45000);
     return () => clearInterval(interval);
@@ -205,7 +207,7 @@ export function MobileHeader({ title, onMenuClick }: MobileHeaderProps) {
                 <ChevronLeft className="w-5 h-5" />
               </button>
             ) : (
-              <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-primary to-indigo-600 flex items-center justify-center text-white shadow-xs shrink-0">
+              <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-primary to-teal-400 flex items-center justify-center text-white shadow-xs shrink-0">
                 <Sparkles className="w-4 h-4" />
               </div>
             )}

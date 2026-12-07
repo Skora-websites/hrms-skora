@@ -400,7 +400,7 @@ export function MobileMoreSheet({ open, onOpenChange }: MobileMoreSheetProps) {
                     {theme === "dark" ? (
                       <Sun className="w-4 h-4 text-amber-500" />
                     ) : (
-                      <Moon className="w-4 h-4 text-indigo-500" />
+                      <Moon className="w-4 h-4 text-primary" />
                     )}
                   </div>
                   <span className="text-xs font-semibold text-foreground">

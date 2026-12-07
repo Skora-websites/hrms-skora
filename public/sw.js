@@ -2,9 +2,9 @@
 // Skora HRMS — Service Worker (PWA)
 // ══════════════════════════════════════════════════════════════
 
-const CACHE_NAME = "skora-hrms-v3";
-const STATIC_CACHE = "skora-hrms-static-v3";
-const DYNAMIC_CACHE = "skora-hrms-dynamic-v3";
+const CACHE_NAME = "skora-hrms-v4";
+const STATIC_CACHE = "skora-hrms-static-v4";
+const DYNAMIC_CACHE = "skora-hrms-dynamic-v4";
 
 // Assets to pre-cache (app shell)
 const PRE_CACHE_URLS = [

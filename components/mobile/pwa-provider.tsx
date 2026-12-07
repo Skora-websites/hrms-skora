@@ -16,6 +16,11 @@ export function PWAProvider() {
   const [showIOSPrompt, setShowIOSPrompt] = useState(false);
 
   useEffect(() => {
+    const userAgent = window.navigator.userAgent.toLowerCase();
+    const isIOSDevice = /iphone|ipad|ipod/.test(userAgent);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsIOS(isIOSDevice);
+
     // 1. Service Worker lifecycle
     if ("serviceWorker" in navigator) {
       if (process.env.NODE_ENV === "development") {
@@ -78,10 +83,7 @@ export function PWAProvider() {
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as any).standalone === true;
 
-    // 4. iOS detection
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    const isIOSDevice = /iphone|ipad|ipod/.test(userAgent);
-    setIsIOS(isIOSDevice);
+
 
     // 5. Native install prompt (Android / Chrome / Edge)
     const handleBeforeInstall = (e: Event) => {

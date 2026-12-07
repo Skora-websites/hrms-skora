@@ -278,7 +278,7 @@ export function DataTable<T extends Record<string, any>>({
 
   const handleSortToggle = useCallback(
     (key: string) => {
-      let newKey = key;
+      const newKey = key;
       let newDir: SortDirection = "asc";
 
       if (sortKey === key) {

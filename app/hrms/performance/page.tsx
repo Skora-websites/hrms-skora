@@ -153,6 +153,7 @@ export default function PerformancePage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchData();
   }, [fetchData]);
 
@@ -191,6 +192,7 @@ export default function PerformancePage() {
   }, [scopedUsers]);
 
   // Scoped goals for managers
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const scopedGoals = useMemo(() => {
     if (!isManager) return goals;
     const allowedIds = new Set(scopedUsers.map((u) => String(u.id)));

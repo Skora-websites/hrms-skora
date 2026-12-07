@@ -279,10 +279,10 @@ export async function submitAttempt(
   const maxScore = test?.totalMarks || 100;
   const passPercentage = test?.passPercentage || 60;
 
-  let finalStatus: AttemptStatus = hasDescriptive ? "submitted" : "evaluated";
-  let totalScore = mcqScore;
-  let percentage = Math.round((totalScore / (maxScore || 1)) * 100);
-  let passed = percentage >= passPercentage;
+  const finalStatus: AttemptStatus = hasDescriptive ? "submitted" : "evaluated";
+  const totalScore = mcqScore;
+  const percentage = Math.round((totalScore / (maxScore || 1)) * 100);
+  const passed = percentage >= passPercentage;
 
   const patch: any = {
     answers,

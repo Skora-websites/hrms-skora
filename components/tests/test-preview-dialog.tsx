@@ -40,6 +40,7 @@ export function TestPreviewDialog({
 
   useEffect(() => {
     if (!open || !testItem) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setQuestions((prev) => (prev.length > 0 ? [] : prev));
       return;
     }

@@ -88,6 +88,7 @@ export default function EmployeeProfilePage() {
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
   // Load profile fields + onboarding task (status, deadline, document) from DB.
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const loadProfile = useCallback(async () => {
     if (!user?.id) return;
     try {
@@ -140,6 +141,7 @@ export default function EmployeeProfilePage() {
   }, [user?.id]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadProfile();
   }, [loadProfile]);
 

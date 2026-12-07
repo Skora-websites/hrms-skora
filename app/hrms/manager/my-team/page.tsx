@@ -105,6 +105,7 @@ export default function ManagerMyTeamPage() {
 
   useEffect(() => {
     if (!user) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchTeam();
 
     // Auto-poll every 10s

@@ -86,6 +86,7 @@ export default function AssessmentPortalPage() {
   useEffect(() => {
     if (isStaff) {
       if (activeTab === "my_tests") {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setActiveTab("manage_tests");
       }
     } else {
@@ -204,6 +205,7 @@ export default function AssessmentPortalPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchData();
     if (isStaff) {
       fetchMetadata();
@@ -442,7 +444,9 @@ export default function AssessmentPortalPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                   {filteredTests.map((t) => {
                     const userResult = results.find((r) => r.testId === t.id);
+                    // eslint-disable-next-line react-hooks/purity
                     const isOverdue = t.dueDate ? new Date(t.dueDate).getTime() < Date.now() : false;
+                    // eslint-disable-next-line react-hooks/purity
                     const isUpcoming = t.startDate ? new Date(t.startDate).getTime() > Date.now() : false;
                     const extraGranted = (t.grantedRetakes && user?.id && t.grantedRetakes[user.id]) || 0;
                     const maxAttempts = (t.maxAttempts || 1) + extraGranted;

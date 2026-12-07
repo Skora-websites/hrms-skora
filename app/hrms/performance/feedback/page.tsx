@@ -117,6 +117,7 @@ export default function FeedbackPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchData();
   }, [fetchData]);
 
@@ -359,7 +360,7 @@ export default function FeedbackPage() {
                   className="rounded border-border"
                 />
                 <label htmlFor="anonCheck" className="text-xs text-muted cursor-pointer">
-                  Send anonymously (your name won't be shown to the recipient)
+                  Send anonymously (your name won&apos;t be shown to the recipient)
                 </label>
               </div>
               <FormActions

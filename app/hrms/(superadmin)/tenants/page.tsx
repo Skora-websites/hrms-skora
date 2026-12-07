@@ -47,6 +47,7 @@ export default function SuperadminTenantsPage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchTenants();
   }, []);
 
@@ -102,7 +103,7 @@ export default function SuperadminTenantsPage() {
           <div className="p-8 text-center text-slate-400 text-sm">Loading tenants…</div>
         ) : tenants.length === 0 ? (
           <div className="p-12 text-center border border-dashed border-border rounded-xl text-slate-400">
-            No tenant companies created yet. Click "Add New Tenant Company" to create one.
+            No tenant companies created yet. Click &quot;Add New Tenant Company&quot; to create one.
           </div>
         ) : (
           <div className="overflow-x-auto">

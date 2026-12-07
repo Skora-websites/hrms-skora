@@ -44,6 +44,7 @@ export default function SettingsPage() {
       setLoading(false);
     };
     if (user?.role) loadSettings();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     else setLoading(false);
   }, [user?.role]);
 

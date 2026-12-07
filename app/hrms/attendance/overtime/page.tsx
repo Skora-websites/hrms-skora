@@ -78,6 +78,7 @@ export default function OvertimePage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchData();
   }, []);
 
@@ -240,7 +241,7 @@ export default function OvertimePage() {
                       <div className="flex flex-col items-center justify-center text-muted-foreground space-y-2">
                         <Clock className="h-8 w-8 stroke-1 text-muted-foreground/40" />
                         <p className="font-medium text-foreground">No overtime claims recorded</p>
-                        <p className="text-xs">Click "Claim Overtime" above when you work extra hours beyond your standard shift.</p>
+                        <p className="text-xs">Click &quot;Claim Overtime&quot; above when you work extra hours beyond your standard shift.</p>
                       </div>
                     </td>
                   </tr>

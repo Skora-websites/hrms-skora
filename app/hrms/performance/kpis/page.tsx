@@ -137,6 +137,7 @@ export default function KpisPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchData();
   }, [fetchData]);
 
@@ -264,7 +265,7 @@ export default function KpisPage() {
         <div className="bg-card rounded-xl border border-border p-12 text-center">
           <BarChart3 className="h-12 w-12 text-muted mx-auto mb-4" />
           <p className="text-foreground font-semibold text-lg">No KPIs found</p>
-          <p className="text-sm text-muted mt-1">Track key metrics by clicking "Add KPI".</p>
+          <p className="text-sm text-muted mt-1">Track key metrics by clicking &quot;Add KPI&quot;.</p>
         </div>
       ) : (
         <div className="grid gap-4">

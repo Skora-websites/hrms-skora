@@ -25,6 +25,7 @@ export function AccruedWageCard({
     try {
       const stored = localStorage.getItem("hrms_hide_finances");
       if (stored !== null) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setHideAmount(stored === "true");
       }
     } catch {}

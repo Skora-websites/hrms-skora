@@ -279,8 +279,8 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
 
 // ── In-Memory Cache ─────────────────────────────────────
 
-let cachedCustomRoles: Record<string, RoleWithPermissions[]> = {};
-let cacheTimestamp: Record<string, number> = {};
+const cachedCustomRoles: Record<string, RoleWithPermissions[]> = {};
+const cacheTimestamp: Record<string, number> = {};
 const CACHE_TTL_MS = 60_000; // 1 minute
 
 // ── Service Functions ──────────────────────────────────
@@ -403,7 +403,7 @@ export async function updateRolePermissions(
   delete cachedCustomRoles[tenantId];
 
   // Check if role exists in Firestore
-  let firestoreRole = await rolesService.findOneInTenant(tenantId, "name", roleName);
+  const firestoreRole = await rolesService.findOneInTenant(tenantId, "name", roleName);
 
   if (firestoreRole) {
     // Update existing role
