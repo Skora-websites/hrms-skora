@@ -581,6 +581,19 @@ function parseFilter(tableName: string, columns: Set<string>, filter: Record<str
         parts.push(`\`${key}\` = ?`);
         params.push(cleanValueForSql(val));
       }
+    } else if (typeof val === "boolean") {
+      // JSON booleans: JSON_UNQUOTE(JSON_EXTRACT(...)) yields the STRING
+      // 'true'/'false', which never equals the 1/0 that cleanValueForSql
+      // produces for a boolean — so equality here must compare the raw JSON
+      // value AND its unquoted string form (payloads store either shape).
+      // Key is validated before path interpolation (same F2 rule as above).
+      if (!SAFE_FILTER_KEY.test(key)) {
+        throw new Error(`Invalid filter key: ${JSON.stringify(key)}`);
+      }
+      const jsonPath = `$.${key}`;
+      parts.push(
+        `(JSON_EXTRACT(payload, '${jsonPath}') = ${val ? "TRUE" : "FALSE"} OR JSON_UNQUOTE(JSON_EXTRACT(payload, '${jsonPath}')) = '${val ? "true" : "false"}')`
+      );
     } else {
       // In payload — F2: key validated before interpolation.
       const colExpr = filterColumnExpr(columns, key);
