@@ -333,25 +333,17 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
   return (
     <TooltipProvider delayDuration={300}>
-      {/* Mobile overlay */}
-      {isMobile && open && (
-        <div
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm motion-safe:animate-fade-in"
-          onClick={onClose}
-        />
-      )}
-
       <aside
         className={cn(
-          "fixed left-0 top-0 z-50 flex h-full flex-col",
+          // Desktop-only navigation: on mobile the bottom nav + more sheet are
+          // the single navigation surface. CSS-hidden (not JS-gated) so there
+          // is no first-paint flash of the sidebar on phones.
+          "fixed left-0 top-0 z-50 hidden h-full flex-col md:flex",
           "bg-sidebar dark:bg-sidebar",
           "border-r border-sidebar-border",
           "transition-transform duration-300 ease-out motion-reduce:transition-none",
           "dark:border-white/[0.06]",
-          isMobile
-            ? cn("w-[270px]", open ? "translate-x-0" : "-translate-x-full")
-            : "",
-          !isMobile && "translate-x-0"
+          "translate-x-0"
         )}
         style={{
           width: isMobile ? "270px" : "var(--sidebar-width, 270px)",

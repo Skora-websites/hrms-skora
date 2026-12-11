@@ -13,6 +13,14 @@ export function MobileStyles() {
         select {
           font-size: 16px !important;
         }
+
+        /* ── Native-app feel: no tap flash, no browser pull-to-refresh ── */
+        html {
+          -webkit-tap-highlight-color: transparent;
+        }
+        body {
+          overscroll-behavior-y: contain;
+        }
       }
     `}</style>
   );

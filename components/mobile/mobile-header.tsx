@@ -15,7 +15,7 @@ import {
   CheckCircle2,
   X,
   Volume2,
-  Menu,
+
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -187,17 +187,10 @@ export function MobileHeader({ title, onMenuClick }: MobileHeaderProps) {
     <>
       <header className="sticky top-0 z-30 md:hidden bg-background/90 backdrop-blur-2xl border-b border-border/70 px-4 pt-[max(env(safe-area-inset-top),10px)] pb-2.5">
         <div className="flex items-center justify-between gap-2 max-w-lg mx-auto">
-          {/* Left: Back Arrow or App Monogram + Title */}
+          {/* Left: Back Arrow or App Monogram + Title.
+              No hamburger: on mobile the bottom nav (with its More sheet)
+              is the single navigation surface. */}
           <div className="flex items-center gap-2 overflow-hidden">
-            {onMenuClick && (
-              <button
-                onClick={onMenuClick}
-                className="p-2 -ml-1 rounded-lg text-foreground hover:bg-muted active:scale-95 transition-all touch-manipulation"
-                aria-label="Open menu"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-            )}
             {!isRootPage ? (
               <button
                 onClick={() => router.back()}
