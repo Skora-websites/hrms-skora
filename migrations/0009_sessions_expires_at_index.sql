@@ -2,21 +2,23 @@
 -- Migration: 0009_sessions_expires_at_index
 -- Created: 2026-12-11
 --
--- F6 (CWE-613): DB-side session-expiry enforcement support.
+-- F6 (CWE-613) follow-up: DB-side TTL enforcement support.
 --
--- Sessions are stored Mongo-style over MySQL (lib/db/mysql.ts): document
--- fields without a real column live in the `payload` longtext JSON column,
--- and lib/auth.ts writes `expiresAt` exactly that way. The cron route's
--- "session-cleanup" job (app/api/hrm/v2/cron/run/route.ts) purges with
+-- The cron route's "session-cleanup" job (app/api/hrm/v2/cron/run/route.ts)
+-- purges expired sessions through the Mongo-style shim:
 --   db.collection("sessions").deleteMany({ expiresAt: { $lt: new Date() } })
--- which needs a real, indexed `expiresAt` column to be correct and fast.
+-- The shim's filter translator prefers the real `expiresAt` column when it
+-- exists (falling back to JSON_EXTRACT on `payload` otherwise). Rows written
+-- before this migration keep expiry ONLY inside the JSON payload, so after
+-- the column is added those rows read NULL and would never match the purge
+-- (and session lookups in lib/auth.ts would fail closed). The backfill
+-- copies expiry out of the payload; the index turns the purge from a table
+-- scan into a range scan.
 --
--- 1. Add the column (fresh installs already get it from the
---    HIGH_FREQUENCY_SCHEMAS `sessions` DDL template in lib/db/mysql.ts).
--- 2. Backfill from the JSON payload for rows written before this migration.
---    Values are ISO-8601 UTC ("...T...Z" from Date.toISOString()), so 'T'
---    and 'Z' are stripped before STR_TO_DATE.
--- 3. Index the column.
+-- Timezone: payload dates are ISO-8601 UTC (Date -> JSON.stringify gives
+-- "YYYY-MM-DDTHH:MM:SS.sssZ"); the backfill keeps UTC-naive datetimes.
+-- Idempotency: scripts/migrate.js records applied migrations, so this runs
+-- exactly once per deployment.
 -- =========================================================================
 
 SET FOREIGN_KEY_CHECKS = 0;
@@ -26,14 +28,10 @@ ALTER TABLE `sessions`
 
 UPDATE `sessions`
 SET `expiresAt` = STR_TO_DATE(
-      REPLACE(REPLACE(
-        JSON_UNQUOTE(JSON_EXTRACT(`payload`, '$.expiresAt')),
-        'T', ' '),
-      'Z', ''),
-      '%Y-%m-%d %H:%i:%s.%f')
+      JSON_UNQUOTE(JSON_EXTRACT(`payload`, '$.expiresAt')),
+      '%Y-%m-%dT%H:%i:%s.%fZ')
 WHERE `expiresAt` IS NULL
   AND `payload` IS NOT NULL
-  AND JSON_VALID(`payload`)
   AND JSON_EXTRACT(`payload`, '$.expiresAt') IS NOT NULL;
 
 ALTER TABLE `sessions`
