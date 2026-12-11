@@ -32,8 +32,11 @@ export function useFirestoreQuery<T = DocumentData>(
     setState((prev) => ({ ...prev, loading: true, error: null }));
 
     try {
+      // Guard against eternal spinners: if any hop between the browser and the
+      // database stalls, fail visibly after 20s instead of hanging forever.
       const res = await fetch(url, {
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(20_000),
         ...options,
       });
 
@@ -45,7 +48,12 @@ export function useFirestoreQuery<T = DocumentData>(
       const result = await res.json();
       setState({ data: result.data ?? result, loading: false, error: null });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "An error occurred";
+      const message =
+        err instanceof DOMException && err.name === "TimeoutError"
+          ? "Request timed out — the server took too long. Please retry."
+          : err instanceof Error
+            ? err.message
+            : "An error occurred";
       setState((prev) => ({ ...prev, loading: false, error: message }));
     }
   }, [url]);
