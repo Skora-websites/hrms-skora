@@ -200,6 +200,8 @@ export async function recordPunchIn(data: {
   source?: string;
   geoInDistanceMeters?: number | null;
   geoInValid?: boolean | null;
+  /** Server-side geofence evaluation verdict (see lib/geofencing.ts). */
+  geofence?: Record<string, unknown>;
 }): Promise<AttendanceRecord | null> {
   const db = await getDb();
   if (!db) return null;
@@ -230,6 +232,7 @@ export async function recordPunchIn(data: {
         ...(data.currentLocation ? { currentLocation: data.currentLocation } : {}),
         ...(data.geoInDistanceMeters !== undefined ? { geoInDistanceMeters: data.geoInDistanceMeters } : {}),
         ...(data.geoInValid !== undefined ? { geoInValid: data.geoInValid } : {}),
+        ...(data.geofence ? { geofenceIn: data.geofence } : {}),
         ...(existing.tenantId ? {} : { tenantId: data.tenantId || "default" }),
       },
       $unset: { punchOutTime: "" },
@@ -263,6 +266,7 @@ export async function recordPunchIn(data: {
     source: data.source || "web",
     geoInDistanceMeters: data.geoInDistanceMeters ?? null,
     geoInValid: data.geoInValid ?? null,
+    ...(data.geofence ? { geofenceIn: data.geofence } : {}),
     createdAt: now,
   };
   const res = await db.collection("attendance").insertOne(doc);
@@ -305,7 +309,7 @@ export async function closeUnclosedPunch(
   return (res as any)?.modifiedCount > 0;
 }
 
-export async function recordPunchOut(userId: string, dateStr: string, tenantId = "default", data?: { geoOutDistanceMeters?: number | null; geoOutValid?: boolean | null; source?: string }): Promise<boolean> {
+export async function recordPunchOut(userId: string, dateStr: string, tenantId = "default", data?: { geoOutDistanceMeters?: number | null; geoOutValid?: boolean | null; geofence?: Record<string, unknown>; source?: string }): Promise<boolean> {
   const db = await getDb();
   if (!db) return false;
   const now = new Date();
@@ -319,7 +323,7 @@ export async function recordPunchOut(userId: string, dateStr: string, tenantId =
   const totalBreakMinutes = calculateBreakMinutes(history);
   const effectiveWorkMinutes = applyBreakAllowance(rawEffective3, totalBreakMinutes, rules3.breakAllowance ?? 30);
   const workHours = Number((effectiveWorkMinutes / 60).toFixed(2));
-  const res = await db.collection("attendance").updateOne({ _id: record._id }, { $set: { punchOutTime: nowISO, workHours, auxState: "active", auxHistory: history, totalBreakMinutes, effectiveWorkMinutes, ...(data?.geoOutDistanceMeters !== undefined ? { geoOutDistanceMeters: data.geoOutDistanceMeters } : {}), ...(data?.geoOutValid !== undefined ? { geoOutValid: data.geoOutValid } : {}), ...(data?.source ? { source: data.source } : {}) } });
+  const res = await db.collection("attendance").updateOne({ _id: record._id }, { $set: { punchOutTime: nowISO, workHours, auxState: "active", auxHistory: history, totalBreakMinutes, effectiveWorkMinutes, ...(data?.geoOutDistanceMeters !== undefined ? { geoOutDistanceMeters: data.geoOutDistanceMeters } : {}), ...(data?.geoOutValid !== undefined ? { geoOutValid: data.geoOutValid } : {}), ...(data?.geofence ? { geofenceOut: data.geofence } : {}), ...(data?.source ? { source: data.source } : {}) } });
   return res.modifiedCount > 0;
 }
 

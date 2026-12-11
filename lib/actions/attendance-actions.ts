@@ -5,10 +5,63 @@ import { logAttendanceAudit } from "@/lib/db/attendance-audit";
 
 import { evaluatePunchStatus } from "@/lib/utils/attendance-rules";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { getDb } from "@/lib/db/mongo-helper";
 import { requireAuth } from "@/lib/api-auth";
 import { hrmUsersService } from "@/lib/hrm/firestore";
 import { ObjectId } from "@/lib/db/mysql";
+import { evaluateGeofencePunch, applyGeofencePolicy, type GeofenceEvaluation } from "@/lib/geofencing";
+import { getTenantGeofenceSettings } from "@/lib/geofencing-settings";
+
+/** Raw coordinate evidence sent by the client; the server decides the verdict. */
+interface PunchLocationEvidence {
+  latitude?: number;
+  longitude?: number;
+  accuracy?: number;
+  accuracyMeters?: number;
+  isMockLocation?: boolean;
+}
+
+async function clientRequestIp(): Promise<string | undefined> {
+  try {
+    const h = await headers();
+    return h.get("x-forwarded-for")?.split(",")[0]?.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function evaluatePunchLocation(
+  location: PunchLocationEvidence | undefined
+): Promise<{ evaluation: GeofenceEvaluation; hasCoordinates: boolean; geofence: Record<string, unknown> } | { rejected: string }> {
+  const geo = await getTenantGeofenceSettings();
+  const hasCoordinates =
+    typeof location?.latitude === "number" && typeof location?.longitude === "number";
+  const evaluation = evaluateGeofencePunch({
+    userLat: location?.latitude,
+    userLng: location?.longitude,
+    accuracyMeters: location?.accuracyMeters ?? location?.accuracy,
+    isMockLocation: location?.isMockLocation === true,
+    clientIp: await clientRequestIp(),
+    officeLat: geo.latitude,
+    officeLng: geo.longitude,
+    officeRadius: geo.radiusMeters,
+    maxDriftRadius: geo.maxDriftRadiusMeters,
+  });
+  const policy = applyGeofencePolicy({ evaluation, hasCoordinates, allowRemote: geo.allowRemote });
+  const geofence = {
+    tier: evaluation.tier,
+    status: evaluation.status,
+    distanceMeters: evaluation.distanceMeters,
+    accuracyMeters: evaluation.accuracyMeters,
+    clientIpMatch: evaluation.tier === "network_verified",
+    requiresManagerApproval: policy.requiresManagerApproval,
+    settingsSource: geo.source,
+    evaluatedAt: new Date().toISOString(),
+  };
+  if (!policy.allowed) return { rejected: policy.reason };
+  return { evaluation, hasCoordinates, geofence };
+}
 
 export async function punchInAction(data: {
   userId: string;
@@ -30,6 +83,12 @@ export async function punchInAction(data: {
     const user = await hrmUsersService.findById(auth.userId);
     if (!user || (user as any).tenantId !== auth.tenantId) return { success: false, error: "User not found" };
 
+    // Server-enforced geofence: the client's own verdict is advisory only.
+    const locationResult = await evaluatePunchLocation(
+      data.currentLocation as PunchLocationEvidence | undefined
+    );
+    if ("rejected" in locationResult) return { success: false, error: locationResult.rejected };
+
     const record = await recordPunchIn({
       userId: auth.userId,
       userName: (user as any).displayName || (user as any).firstName || "Employee",
@@ -39,8 +98,9 @@ export async function punchInAction(data: {
       tenantId: auth.tenantId,
       managerId: (user as any).managerId,
       location: data.location,
-      workLocation: data.workLocation,
+      workLocation: locationResult.evaluation.tier === "outside_geofence" ? "remote" : "office",
       currentLocation: data.currentLocation,
+      geofence: locationResult.geofence,
     });
     if (!record) return { success: false, error: "Failed to save attendance record. Please try again." };
 
@@ -67,12 +127,23 @@ export async function punchInAction(data: {
   }
 }
 
-export async function punchOutAction(userId: string, dateStr: string) {
+export async function punchOutAction(
+  userId: string,
+  dateStr: string,
+  location?: PunchLocationEvidence
+) {
   try {
     const auth = await requireAuth();
     if (auth instanceof Response) return { success: false, error: "Unauthorized" };
     if (userId !== auth.userId) return { success: false, error: "You can only punch out your own attendance" };
-    const success = await recordPunchOut(auth.userId, dateStr, auth.tenantId);
+
+    // Same server-side geofence enforcement as punch-in.
+    const locationResult = await evaluatePunchLocation(location);
+    if ("rejected" in locationResult) return { success: false, error: locationResult.rejected };
+
+    const success = await recordPunchOut(auth.userId, dateStr, auth.tenantId, {
+      geofence: locationResult.geofence,
+    });
     if (success) {
       revalidatePath("/hrms/attendance");
       revalidatePath("/hrms/employee");

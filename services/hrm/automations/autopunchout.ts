@@ -3,7 +3,8 @@ import { getDb, ObjectId } from "@/lib/db/mysql";
 import { logAttendanceAudit } from "@/lib/db/attendance-audit";
 import { closeUnclosedPunch } from "@/lib/db/attendance";
 import { createRegularizationRequest } from "@/services/hrm/attendance";
-import { isWithinGeofence, DEFAULT_OFFICE_COORDINATES } from "@/lib/geofencing";
+import { isWithinGeofence } from "@/lib/geofencing";
+import { getTenantGeofenceSettings } from "@/lib/geofencing-settings";
 
 export interface AutoPunchoutResult {
   date: string;
@@ -79,6 +80,7 @@ export async function executeShiftAutoPunchout(
   let skippedCount = 0;
   let regularizationsCreated = 0;
   const affected: AutoPunchoutResult["affectedEmployees"] = [];
+  const tenantGeo = await getTenantGeofenceSettings();
 
   for (const att of unclosedAttendance as any[]) {
     const userId = String(att.userId);
@@ -93,9 +95,9 @@ export async function executeShiftAutoPunchout(
       const geoCheck = isWithinGeofence(
         att.currentLocation.latitude,
         att.currentLocation.longitude,
-        DEFAULT_OFFICE_COORDINATES.latitude,
-        DEFAULT_OFFICE_COORDINATES.longitude,
-        DEFAULT_OFFICE_COORDINATES.radiusMeters
+        tenantGeo.latitude,
+        tenantGeo.longitude,
+        tenantGeo.radiusMeters
       );
 
       if (!geoCheck.within) {

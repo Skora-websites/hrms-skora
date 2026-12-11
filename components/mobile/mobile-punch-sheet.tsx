@@ -91,6 +91,8 @@ export function MobilePunchSheet({
 
   // Geolocation
   const [geoStatus, setGeoStatus] = useState<{
+    latitude?: number;
+    longitude?: number;
     distance?: number;
     accuracy?: number;
     within?: boolean;
@@ -203,6 +205,8 @@ export function MobilePunchSheet({
           officeRadius: DEFAULT_OFFICE_COORDINATES.radiusMeters,
         });
         setGeoStatus({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
           distance: evalResult.distanceMeters,
           accuracy: Math.round(pos.coords.accuracy),
           within: evalResult.allowed && evalResult.tier === "on_premise_gps",
@@ -244,8 +248,15 @@ export function MobilePunchSheet({
         userName: user?.name || "Employee",
         userEmail: user?.email || "",
         employeeCode: user?.employeeCode || undefined,
-        workLocation: geoStatus?.within ? "office" : "remote",
-        currentLocation: geoStatus ? { distance: geoStatus.distance, accuracy: geoStatus.accuracy } : undefined,
+        // Raw coordinate evidence — the server evaluates and decides.
+        currentLocation: geoStatus?.latitude != null && geoStatus?.longitude != null
+          ? {
+              latitude: geoStatus.latitude,
+              longitude: geoStatus.longitude,
+              accuracy: geoStatus.accuracy,
+              isMockLocation: false,
+            }
+          : undefined,
       });
 
       if (!result.success) {
@@ -285,7 +296,18 @@ export function MobilePunchSheet({
         await submitEarlyDepartureAction(userId, dateStr, earlyReason.trim());
       }
 
-      const result = await punchOutAction(userId, dateStr);
+      const result = await punchOutAction(
+        userId,
+        dateStr,
+        geoStatus?.latitude != null && geoStatus?.longitude != null
+          ? {
+              latitude: geoStatus.latitude,
+              longitude: geoStatus.longitude,
+              accuracy: geoStatus.accuracy,
+              isMockLocation: false,
+            }
+          : undefined
+      );
       if (!result.success) {
         throw new Error(result.error || "Failed to punch out");
       }

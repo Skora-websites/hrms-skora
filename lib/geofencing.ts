@@ -182,3 +182,62 @@ export function evaluateGeofencePunch(params: {
     message: `Outside designated office radius (${distance}m away; maximum permitted drift is ${maxDrift}m).`,
   };
 }
+
+export interface GeofencePolicyInput {
+  evaluation: GeofenceEvaluation;
+  /** True when the client supplied raw latitude/longitude evidence. */
+  hasCoordinates: boolean;
+  /** Tenant policy: punches outside the geofence may be recorded as remote work. */
+  allowRemote: boolean;
+}
+
+export interface GeofencePolicyResult {
+  allowed: boolean;
+  workLocation: "office" | "remote";
+  requiresManagerApproval: boolean;
+  reason: string;
+}
+
+/**
+ * Maps a geofence evaluation to the punch decision, per the settings page
+ * semantics: verified -> in-office; drift exception -> allowed with manager
+ * approval; outside -> rejected unless the tenant allows remote work AND the
+ * client supplied real coordinate evidence; spoof flag -> always rejected.
+ * A punch with NO coordinate evidence at all is rejected even when remote
+ * work is allowed — otherwise omitting coordinates would become the bypass.
+ */
+export function applyGeofencePolicy({
+  evaluation,
+  hasCoordinates,
+  allowRemote,
+}: GeofencePolicyInput): GeofencePolicyResult {
+  if (evaluation.tier === "spoof_detected") {
+    return { allowed: false, workLocation: "office", requiresManagerApproval: false, reason: evaluation.message };
+  }
+
+  if (evaluation.status === "rejected") {
+    if (evaluation.tier === "outside_geofence" && hasCoordinates && allowRemote) {
+      return {
+        allowed: true,
+        workLocation: "remote",
+        requiresManagerApproval: false,
+        reason: "Outside the office geofence — recorded as remote work per tenant policy.",
+      };
+    }
+    return {
+      allowed: false,
+      workLocation: "office",
+      requiresManagerApproval: false,
+      reason: hasCoordinates
+        ? evaluation.message
+        : "Location evidence required: enable GPS (or connect to the office network) to punch.",
+    };
+  }
+
+  return {
+    allowed: true,
+    workLocation: "office",
+    requiresManagerApproval: evaluation.requiresManagerApproval,
+    reason: evaluation.message,
+  };
+}
