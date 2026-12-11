@@ -118,14 +118,20 @@ export function withErrorHandler(
         return badRequest("Invalid ID format");
       }
 
-      // Don't leak internal error details to the client
+      // Don't leak stack traces or raw SQL to the client, but DO return a
+      // short diagnostic fingerprint (error code/name and a truncated detail)
+      // so production failures are diagnosable from the browser — matching
+      // the per-route handlers that already return error.message on 500.
       const isDev = process.env.NODE_ENV === "development";
+      const errAny = error as { code?: unknown; name?: string; message?: string };
+      const ref = [errAny?.code ?? errAny?.name].filter(Boolean).join(":") || "unknown";
       const clientMessage = isDev && error instanceof Error
         ? error.message
         : "Internal server error. Please try again later.";
+      const detail = String(errAny?.message ?? "").slice(0, 160);
 
       return NextResponse.json(
-        { error: clientMessage },
+        { error: clientMessage, ref, detail },
         { status: STATUS.INTERNAL }
       );
     }
