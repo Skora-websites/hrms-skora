@@ -14,12 +14,14 @@ export function MobileStyles() {
           font-size: 16px !important;
         }
 
-        /* ── Native-app feel: no tap flash, no browser pull-to-refresh ── */
-        html {
-          -webkit-tap-highlight-color: transparent;
-        }
+        /* ── Native-app feel: no tap flash, no browser pull-to-refresh ──
+           Chrome Android keys PTR off the ROOT scroller, so the rule must
+           sit on html (body alone is not enough); 'none' fully disables
+           the refresh gesture during scroll. */
+        html,
         body {
-          overscroll-behavior-y: contain;
+          -webkit-tap-highlight-color: transparent;
+          overscroll-behavior-y: none;
         }
       }
     `}</style>
