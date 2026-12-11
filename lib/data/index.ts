@@ -65,7 +65,9 @@ export interface PayrollRunRow {
  * Duplicate-period guard for payroll: any non-failed run of the same pay
  * group whose period overlaps [start, end]. payGroupId/periodStart/periodEnd
  * live in the payload column (no extracted columns yet), so this compares
- * JSON_VALUE strings — safe because the writer always stores ISO timestamps.
+ * JSON_UNQUOTE(JSON_EXTRACT(...)) strings — safe because the writer always
+ * stores ISO timestamps. JSON_EXTRACT (not JSON_VALUE) keeps this working on
+ * MySQL 5.7, where JSON_VALUE does not exist.
  */
 export async function findOverlappingPayrollRun(
   tenantId: string,
@@ -76,17 +78,17 @@ export async function findOverlappingPayrollRun(
   const pool = getMySQLPool();
   const [rows] = await pool.query<RowDataPacket[]>(
     `SELECT legacyId AS id,
-            JSON_VALUE(payload, '$.status') AS status,
-            JSON_VALUE(payload, '$.periodStart') AS periodStart,
-            JSON_VALUE(payload, '$.periodEnd') AS periodEnd
+            JSON_UNQUOTE(JSON_EXTRACT(payload, '$.status')) AS status,
+            JSON_UNQUOTE(JSON_EXTRACT(payload, '$.periodStart')) AS periodStart,
+            JSON_UNQUOTE(JSON_EXTRACT(payload, '$.periodEnd')) AS periodEnd
        FROM payroll_runs
       WHERE tenantId = ?
         AND deletedAt IS NULL
-        AND JSON_VALUE(payload, '$.payGroupId') = ?
-        AND (JSON_VALUE(payload, '$.status') IS NULL OR JSON_VALUE(payload, '$.status') != 'failed')
-        AND JSON_VALUE(payload, '$.periodStart') <= ?
-        AND JSON_VALUE(payload, '$.periodEnd') >= ?
-      ORDER BY JSON_VALUE(payload, '$.periodStart') ASC
+        AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.payGroupId')) = ?
+        AND (JSON_UNQUOTE(JSON_EXTRACT(payload, '$.status')) IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(payload, '$.status')) != 'failed')
+        AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.periodStart')) <= ?
+        AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.periodEnd')) >= ?
+      ORDER BY JSON_UNQUOTE(JSON_EXTRACT(payload, '$.periodStart')) ASC
       LIMIT 1`,
     [tenantId, payGroupId, periodEnd.toISOString(), periodStart.toISOString()]
   );

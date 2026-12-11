@@ -418,10 +418,13 @@ interface SqlCondition {
 }
 
 // F2: filter keys reach two sink classes — backtick-quoted column names and
-// JSON_VALUE(payload, '$.${key}') path literals. Non-column keys were
+// JSON_UNQUOTE(JSON_EXTRACT(payload, '$.${key}')) path literals. Non-column keys were
 // previously interpolated unescaped, so a crafted key could close the path
 // string and inject SQL. Keys are now validated against a strict identifier
 // charset before use; anything else is rejected, never interpolated.
+// JSON_UNQUOTE(JSON_EXTRACT(...)) is used instead of JSON_VALUE because it is
+// available on MySQL 5.7+ as well as MariaDB and MySQL 8; JSON_VALUE needs
+// MySQL >= 8.0.21.
 const SAFE_FILTER_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 
 function filterColumnExpr(columns: Set<string>, key: string): string {
@@ -429,7 +432,7 @@ function filterColumnExpr(columns: Set<string>, key: string): string {
   if (!SAFE_FILTER_KEY.test(key)) {
     throw new Error(`Invalid filter key: ${JSON.stringify(key)}`);
   }
-  return `JSON_VALUE(payload, '$.${key}')`;
+  return `JSON_UNQUOTE(JSON_EXTRACT(payload, '$.${key}'))`;
 }
 
 function parseFilter(tableName: string, columns: Set<string>, filter: Record<string, any>): SqlCondition {
@@ -613,7 +616,7 @@ export class MySQLCursor<T = any> {
         if (!SAFE_FILTER_KEY.test(k)) {
           throw new Error(`Invalid sort key: ${JSON.stringify(k)}`);
         }
-        return `JSON_VALUE(payload, '$.${k}') ${dir}`;
+        return `JSON_UNQUOTE(JSON_EXTRACT(payload, '$.${k}')) ${dir}`;
       });
       query += ` ORDER BY ${orderClauses.join(", ")}`;
     } else if (columns.has("createdAt")) {
