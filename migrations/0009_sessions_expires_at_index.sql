@@ -17,14 +17,22 @@
 --
 -- Timezone: payload dates are ISO-8601 UTC (Date -> JSON.stringify gives
 -- "YYYY-MM-DDTHH:MM:SS.sssZ"); the backfill keeps UTC-naive datetimes.
--- Idempotency: scripts/migrate.js records applied migrations, so this runs
--- exactly once per deployment.
+-- Idempotency: MySQL DDL is NOT transactional, so a partially-applied run can
+-- leave the column behind without migration_log recording the file. The
+-- column and index below are therefore guarded via information_schema +
+-- PREPARE (MySQL has no ADD COLUMN IF NOT EXISTS), making reruns safe.
 -- =========================================================================
 
 SET FOREIGN_KEY_CHECKS = 0;
 
-ALTER TABLE `sessions`
-  ADD COLUMN `expiresAt` datetime(3) DEFAULT NULL;
+SET @col_exists = (SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sessions' AND COLUMN_NAME = 'expiresAt');
+SET @add_col = IF(@col_exists = 0,
+  'ALTER TABLE `sessions` ADD COLUMN `expiresAt` datetime(3) DEFAULT NULL',
+  'SELECT 1');
+PREPARE stmt_col FROM @add_col;
+EXECUTE stmt_col;
+DEALLOCATE PREPARE stmt_col;
 
 UPDATE `sessions`
 SET `expiresAt` = STR_TO_DATE(
@@ -34,7 +42,13 @@ WHERE `expiresAt` IS NULL
   AND `payload` IS NOT NULL
   AND JSON_EXTRACT(`payload`, '$.expiresAt') IS NOT NULL;
 
-ALTER TABLE `sessions`
-  ADD INDEX `ix_sessions_expiresAt` (`expiresAt`);
+SET @idx_exists = (SELECT COUNT(*) FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sessions' AND INDEX_NAME = 'ix_sessions_expiresAt');
+SET @add_idx = IF(@idx_exists = 0,
+  'ALTER TABLE `sessions` ADD INDEX `ix_sessions_expiresAt` (`expiresAt`)',
+  'SELECT 1');
+PREPARE stmt_idx FROM @add_idx;
+EXECUTE stmt_idx;
+DEALLOCATE PREPARE stmt_idx;
 
 SET FOREIGN_KEY_CHECKS = 1;
