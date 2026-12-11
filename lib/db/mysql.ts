@@ -51,6 +51,31 @@ export function getMySQLPool(): Pool {
       // and looks like a race loss.
       flags: ["FOUND_ROWS"],
     });
+
+    // Slow-query instrumentation: every query through the pool is timed;
+    // anything over 3s is logged with its SQL so intermittent production
+    // stalls (e.g. the recurring tickets-page hang) leave a breadcrumb in
+    // the pm2 logs without needing a live SHOW PROCESSLIST catch.
+    const timedPool = globalPool as unknown as {
+      query: (...args: unknown[]) => Promise<unknown>;
+    };
+    const originalQuery = timedPool.query.bind(globalPool);
+    timedPool.query = async (...args: unknown[]) => {
+      const startedAt = Date.now();
+      try {
+        return await originalQuery(...(args as Parameters<Pool["query"]>));
+      } finally {
+        const elapsedMs = Date.now() - startedAt;
+        if (elapsedMs > 3000) {
+          const first = args[0] as string | { sql?: string };
+          const sqlText = typeof first === "string" ? first : first?.sql ?? "";
+          console.warn(
+            `[SLOW QUERY] ${elapsedMs}ms: ${String(sqlText).replace(/\s+/g, " ").slice(0, 300)}`
+          );
+        }
+      }
+    };
+
     globalForMySQL.mysqlPool = globalPool;
   }
   return globalPool;
