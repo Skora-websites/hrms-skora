@@ -296,7 +296,7 @@ export function MobileMoreSheet({ open, onOpenChange }: MobileMoreSheetProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         size="md"
-        className="bottom-0 top-auto translate-y-0 rounded-t-3xl rounded-b-none border-x-0 border-b-0 border-t border-border/80 p-0 max-w-lg w-full max-h-[88vh] overflow-hidden flex flex-col shadow-[0_-12px_40px_rgba(0,0,0,0.2)] bg-card/95 backdrop-blur-2xl"
+        className="bottom-0 top-auto translate-y-0 rounded-t-3xl rounded-b-none border-x-0 border-b-0 border-t border-border/80 p-0 max-w-lg w-full max-h-[88vh] overflow-hidden flex flex-col shadow-[0_-12px_40px_rgba(0,0,0,0.2)] bg-card"
       >
         {/* Grab Handle */}
         <div className="pt-3 pb-1 shrink-0">

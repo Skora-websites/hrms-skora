@@ -185,7 +185,7 @@ export function MobileHeader({ title, onMenuClick }: MobileHeaderProps) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 md:hidden bg-background/90 backdrop-blur-2xl border-b border-border/70 px-4 pt-[max(env(safe-area-inset-top),10px)] pb-2.5">
+      <header className="sticky top-0 z-30 md:hidden bg-background border-b border-border/70 px-4 pt-[max(env(safe-area-inset-top),10px)] pb-2.5">
         <div className="flex items-center justify-between gap-2 max-w-lg mx-auto">
           {/* Left: Back Arrow or App Monogram + Title.
               No hamburger: on mobile the bottom nav (with its More sheet)
@@ -261,7 +261,7 @@ export function MobileHeader({ title, onMenuClick }: MobileHeaderProps) {
       <Dialog open={notifSheetOpen} onOpenChange={setNotifSheetOpen}>
         <DialogContent
           size="md"
-          className="bottom-0 top-auto translate-y-0 rounded-t-3xl rounded-b-none border-x-0 border-b-0 border-t border-border/80 p-0 max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col shadow-[0_-12px_40px_rgba(0,0,0,0.2)] bg-card/95 backdrop-blur-2xl"
+          className="bottom-0 top-auto translate-y-0 rounded-t-3xl rounded-b-none border-x-0 border-b-0 border-t border-border/80 p-0 max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col shadow-[0_-12px_40px_rgba(0,0,0,0.2)] bg-card"
         >
           {/* Grab Handle */}
           <div className="pt-3 pb-1 shrink-0">

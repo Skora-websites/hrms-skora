@@ -122,7 +122,7 @@ export function MobileBottomNav() {
     <>
       <nav
         aria-label="Mobile Navigation"
-        className="fixed bottom-0 inset-x-0 z-40 md:hidden bg-card/95 backdrop-blur-2xl border-t border-border/80 shadow-[0_-8px_30px_rgba(0,0,0,0.06)] px-2 pt-1 pb-[max(env(safe-area-inset-bottom),10px)]"
+        className="fixed bottom-0 inset-x-0 z-40 md:hidden bg-card border-t border-border/80 shadow-[0_-8px_30px_rgba(0,0,0,0.06)] px-2 pt-1 pb-[max(env(safe-area-inset-bottom),10px)]"
       >
         <div className="flex items-center justify-between relative max-w-lg mx-auto">
           {/* First 2 Items (Home, Attendance) */}
