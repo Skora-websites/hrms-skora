@@ -23,6 +23,17 @@ export function MobileStyles() {
           -webkit-tap-highlight-color: transparent;
           overscroll-behavior-y: none;
         }
+
+        /* ── Scroll-jank killer: disable ALL backdrop-filter on mobile ──
+           In-page sticky bars (bg-background/90 backdrop-blur-md) re-blur
+           the content beneath them on every scroll frame; on mid-range
+           phones this dominates frame time. Solid backgrounds render the
+           same layout at a fraction of the cost. Revisit only with
+           measured headroom. */
+        [class*="backdrop-blur"] {
+          backdrop-filter: none !important;
+          -webkit-backdrop-filter: none !important;
+        }
       }
     `}</style>
   );
