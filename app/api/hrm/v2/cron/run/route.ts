@@ -5,29 +5,40 @@ import { executeLateMarkDeductions } from "@/services/hrm/automations/late-mark-
 import { executeAuditLogRetention } from "@/services/hrm/automations/retention";
 import { requireHrLevel, isErrorResponse } from "@/lib/api-auth";
 import { getDb } from "@/lib/db/mysql";
+import crypto from "crypto";
 
 // Fail-closed: no hardcoded fallback. If CRON_SECRET is not configured on the
 // deployment, secret-based cron authentication is disabled entirely and only
 // an active HR-level web session can trigger jobs. Never commit a default
 // secret — set CRON_SECRET in the environment (aaPanel env / .env.local).
-const CRON_SECRET = process.env.CRON_SECRET || "";
+// F3: no `|| ""` fallback — an unset secret previously made `"" === ""`
+// true, so an empty Bearer token authenticated. Bearer auth now requires a
+// >=32-char secret. F12: comparison is constant-time.
+const CRON_SECRET = process.env.CRON_SECRET || ""; // fail closed: "" never passes the length gate
+
+function cronSecretConfigured(): boolean {
+  return typeof CRON_SECRET === "string" && CRON_SECRET.length >= 32;
+}
 
 async function isAuthorized(request: NextRequest): Promise<boolean> {
-  if (CRON_SECRET) {
+  // Narrow the module-level secret locally so TypeScript knows it is a
+  // string inside this block (a function-call guard cannot narrow).
+  const cronSecret = CRON_SECRET;
+  if (typeof cronSecret === "string" && cronSecret.length >= 32) {
     // 1. Check Bearer CRON_SECRET header (for aaPanel curl / webhooks)
     const authHeader = request.headers.get("authorization");
     if (authHeader && authHeader.startsWith("Bearer ")) {
-      const token = authHeader.slice(7).trim();
-      if (token === CRON_SECRET) {
+      const provided = authHeader.slice("Bearer ".length).trim();
+      // F12: constant-time comparison replaces `===`.
+      const a = Buffer.from(provided);
+      const b = Buffer.from(cronSecret);
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
         return true;
       }
     }
 
-    // 2. Check query param secret (optional aaPanel fallback: ?secret=...)
-    const querySecret = request.nextUrl.searchParams.get("secret");
-    if (querySecret && querySecret === CRON_SECRET) {
-      return true;
-    }
+    // F10: the `?secret=` query fallback is removed — secrets in URLs leak
+    // via access logs, browser history and Referer headers.
   }
 
   // 3. Check active HR Admin / Super Admin web session
@@ -152,6 +163,16 @@ async function handleJobExecution(request: NextRequest) {
 
     if (job === "audit-retention" || job === "all") {
       results.auditRetention = await executeAuditLogRetention(tenantId, { dryRun });
+    }
+
+    if (job === "session-cleanup" || job === "all") {
+      // F6 (CWE-613): DB-side TTL enforcement. MySQL has no native TTL, so
+      // the cron purges expired sessions — matching the $gt: new Date()
+      // read filters in lib/auth.ts / lib/api-auth.ts.
+      const purgeRes = await db.collection("sessions").deleteMany({
+        expiresAt: { $lt: new Date() },
+      });
+      results.sessionCleanup = { deletedCount: purgeRes.deletedCount };
     }
 
     const durationMs = Date.now() - startTime;

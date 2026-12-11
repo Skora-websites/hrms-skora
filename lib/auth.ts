@@ -72,6 +72,14 @@ export async function auth(): Promise<Session> {
     const user = await db.collection("users").findOne({ _id: new ObjectId(session.userId) });
     if (!user) return { user: null };
 
+    // F4: fail closed for hard-disabled accounts — status was previously
+    // only checked at login, so disabled users kept access for the full
+    // session lifetime. pending_verification users DO get a session; the
+    // middleware and onboarding gates fence them.
+    if (user.status === "disabled" || user.status === "inactive") {
+      return { user: null };
+    }
+
     const role = normalizeRoleStrict(user.role);
     return {
       user: {
@@ -98,11 +106,14 @@ export async function auth(): Promise<Session> {
 
 export const SESSION_EXPIRES_IN_MS = 60 * 60 * 24 * 5 * 1000;
 
+// F10: maxAge now derives from the single session-lifetime constant so the
+// cookie and the DB session expiry can never drift apart.
 export const SESSION_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
   sameSite: "lax" as const,
   path: "/",
+  maxAge: Math.floor(SESSION_EXPIRES_IN_MS / 1000),
 };
 
 export async function createSession(userId: string): Promise<string> {
@@ -138,7 +149,10 @@ export async function signInWithMongo(
   if (!db) throw new ApiError("Login is temporarily unavailable. Please try again shortly.", 503);
   const user = await db.collection("users").findOne({ email: email.toLowerCase().trim() });
   if (!user) throw new Error("Invalid email or password");
-  const passwordHash = user.passwordHash || user.password;
+  // F13: legacy plaintext `password` fallback removed — bcrypt.compare
+  // against a non-bcrypt string always failed anyway; fail closed instead.
+  // Legacy plaintext rows must be migrated via scripts before login works.
+  const passwordHash = user.passwordHash;
   if (!passwordHash) throw new Error("Invalid email or password");
   const valid = await verifyPassword(password, passwordHash);
   if (!valid) throw new Error("Invalid email or password");
@@ -170,8 +184,13 @@ export async function clearAdminSessionCookie(): Promise<void> {
 }
 
 export async function isSubmittedAdminAuthenticated(): Promise<boolean> {
+  // F5: previously returned true for ANY admin_session cookie value —
+  // presence alone is forgeable by setting <name>=anything. Verify the HMAC
+  // signature; DB-backed authority still flows through requireAuth.
   const cookieStore = await cookies();
-  return Boolean(cookieStore.get("admin_session")?.value);
+  const raw = cookieStore.get("admin_session")?.value;
+  if (!raw) return false;
+  return Boolean(await verifyCookieValue(raw));
 }
 
 export { signCookieValue, verifyCookieValue };

@@ -42,21 +42,31 @@ export default function AttendancePage() {
   };
 
   useEffect(() => {
-    loadAttendance();
+    // Mount fetch deferred off the effect's synchronous path: `loading` is
+    // already true from useState, and a direct call here reaches setLoading
+    // synchronously (react-hooks/set-state-in-effect).
+    const mountTimer = setTimeout(() => void loadAttendance(), 0);
 
-    let interval: ReturnType<typeof setInterval> | null = setInterval(loadAttendance, 60000);
+    // Silent polling — same pattern as the punch-update poll below. A bare
+    // `setInterval(loadAttendance, ...)` reference calls it with no args, so
+    // isSilent stays false and the spinner flashes on every tick.
+    let interval: ReturnType<typeof setInterval> | null = setInterval(
+      () => void loadAttendance(true),
+      60000
+    );
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
         if (interval) { clearInterval(interval); interval = null; }
       } else {
         loadAttendance();
-        if (!interval) interval = setInterval(loadAttendance, 60000);
+        if (!interval) interval = setInterval(() => void loadAttendance(true), 60000);
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
+      clearTimeout(mountTimer);
       if (interval) clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };

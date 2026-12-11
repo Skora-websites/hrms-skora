@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDb } from "@/lib/db/mysql";
 import { verifyCookieValue } from "@/lib/edge-cookies";
-import { normalizeRole, hasPermission, type PermissionKey } from "@/lib/rbac";
+import { normalizeRole, hasPermission, hasRoleLevel, type PermissionKey } from "@/lib/rbac";
 import { ObjectId } from "@/lib/db/mysql";
 import { logger } from "@/lib/logger";
 
@@ -22,6 +22,8 @@ export interface ApiAuthResult {
   tenantId: string;
   /** Raw session token — lets handlers revoke sessions (e.g. on password change). */
   token: string;
+  /** True while the account is fenced behind a forced password change. */
+  mustChangePassword: boolean;
 }
 
 interface SessionInfo {
@@ -29,6 +31,8 @@ interface SessionInfo {
   role: string;
   tenantId: string;
   token: string;
+  /** True while the account is fenced behind a forced password change. */
+  mustChangePassword: boolean;
 }
 
 const DEFAULT_TENANT_ID = process.env.DEFAULT_TENANT_ID || "default";
@@ -67,13 +71,27 @@ const verifySession = cache(async (): Promise<SessionInfo | null> => {
     });
     if (!user) return null;
 
+    // F4: status was previously checked only at login — a user disabled
+    // after login retained full API access until session expiry (5 days).
+    // Fail closed here and revoke the session row.
+    if (user.status === "disabled" || user.status === "inactive") {
+      await db.collection("sessions").deleteOne({ token: sessionToken }).catch(() => {});
+      return null;
+    }
+
     const role = normalizeRole(user.role);
     const tenantId = user.tenantId
       ? String(user.tenantId)
       : session.tenantId
         ? String(session.tenantId)
         : DEFAULT_TENANT_ID;
-    return { userId: user._id.toString(), role, tenantId, token: sessionToken };
+    return {
+      userId: user._id.toString(),
+      role,
+      tenantId,
+      token: sessionToken,
+      mustChangePassword: (user as any).mustChangePassword === true,
+    };
   } catch (e) {
     logger.error("[api-auth] verifySession failed", e);
     return null;
@@ -86,10 +104,24 @@ const verifySession = cache(async (): Promise<SessionInfo | null> => {
  * Require authentication for an API route.
  * Returns 401 if not authenticated.
  */
-export async function requireAuth(): Promise<ApiAuthResult | NextResponse> {
+export async function requireAuth(
+  opts?: { allowDuringPasswordFence?: boolean }
+): Promise<ApiAuthResult | NextResponse> {
   const session = await verifySession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  // F2 fix: the forced-password-change fence previously lived only in the
+  // page middleware (proxy.ts), which does not run for /api/* — an account
+  // with mustChangePassword=true could call every authenticated API route
+  // without ever rotating its temporary credential. Fail closed here;
+  // routes that MUST stay reachable during the fence (change-password,
+  // force-change-password) pass { allowDuringPasswordFence: true }.
+  if (session.mustChangePassword && !opts?.allowDuringPasswordFence) {
+    return NextResponse.json(
+      { error: "Password change required", code: "PASSWORD_CHANGE_REQUIRED" },
+      { status: 403 }
+    );
   }
   return session;
 }
@@ -121,9 +153,12 @@ export async function requirePermission(
 export async function requireAdmin(): Promise<ApiAuthResult | NextResponse> {
   const auth = await requireAuth();
   if (isErrorResponse(auth)) return auth;
-  if (auth.role === "employee") {
+  // F1: previously blocked only role === "employee" — recruiters, auditors,
+  // finance_admins and team_leads all passed an endpoint named requireAdmin.
+  // Gate on the role hierarchy instead (hr_admin and above).
+  if (!hasRoleLevel(auth.role, "hr_admin")) {
     return NextResponse.json(
-      { error: "Forbidden: insufficient permissions" },
+      { error: "Forbidden: admin-level role required" },
       { status: 403 }
     );
   }

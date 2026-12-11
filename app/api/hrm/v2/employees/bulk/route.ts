@@ -4,6 +4,7 @@ import { createEmployee } from "@/services/hrm/employee";
 import { triggerWorkflowEvent } from "@/services/hrm/workflow";
 import { getDb } from "@/lib/db/mongo-helper";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import { normalizeRole } from "@/lib/rbac";
 
 export async function POST(request: NextRequest) {
@@ -31,7 +32,12 @@ export async function POST(request: NextRequest) {
       created: [] as any[],
     };
 
-    const defaultPasswordHash = await bcrypt.hash("Employee@123", 10);
+    // F1 fix: no shared default password. Every imported employee receives a
+    // UNIQUE high-entropy temporary password (hashed at cost 12); the service
+    // persists only the hash and mustChangePassword forces a real password at
+    // first login. Temp passwords are returned to the HR caller (same pattern
+    // as the onboarding-approval flow) so credentials can be handed over.
+
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
@@ -58,6 +64,10 @@ export async function POST(request: NextRequest) {
       const displayName = row.displayName || `${firstName} ${lastName}`.trim() || email;
       const role = normalizeRole(row.role || "employee");
 
+      // Unique per-employee temporary credential — never a shared value.
+      const tempPassword = generateTempPassword();
+      const rowPasswordHash = await bcrypt.hash(tempPassword, 12);
+
       try {
         const emp = await createEmployee(tenantId, {
           email,
@@ -74,13 +84,13 @@ export async function POST(request: NextRequest) {
           status: row.status || "active",
           joiningDate: row.joiningDate || new Date().toISOString().split("T")[0],
           reportingManager: row.reportingManager || "",
-          passwordHash: defaultPasswordHash,
-          password: "Employee@123",
+          passwordHash: rowPasswordHash,
+          password: tempPassword,
           mustChangePassword: true,
         } as any);
 
         results.imported++;
-        results.created.push({ id: emp.id, email, name: displayName });
+        results.created.push({ id: emp.id, email, name: displayName, tempPassword });
 
         // Trigger workflow
         triggerWorkflowEvent(
@@ -111,4 +121,11 @@ export async function POST(request: NextRequest) {
     console.error("POST /api/hrm/v2/employees/bulk error:", error);
     return NextResponse.json({ error: error.message || "Internal server error" }, { status: 500 });
   }
+}
+
+/** 13-char unambiguous temporary password (no 0/O/1/l/I). */
+function generateTempPassword(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  const rand = crypto.randomBytes(10);
+  return "Sk-" + Array.from(rand, (b) => alphabet[b % alphabet.length]).join("");
 }

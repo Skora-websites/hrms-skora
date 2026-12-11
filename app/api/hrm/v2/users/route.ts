@@ -88,7 +88,7 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get("status");
     const role = searchParams.get("role");
 
-    const tenantId = "default";
+    const tenantId = auth.tenantId;
 
     switch (action) {      case "list": {
         // Only admins can list all users (managers already pass — their team
@@ -227,7 +227,7 @@ export async function POST(request: NextRequest) {
     const auth = await requireSuperAdmin();
     if (isErrorResponse(auth)) return auth;
 
-    const tenantId = "default";
+    const tenantId = auth.tenantId;
 
     const body = await request.json();
     const { email, password, displayName, firstName, lastName, role: rawRole } = body;
@@ -311,16 +311,28 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
-    const auth = await requireAuth();
+    // allowDuringPasswordFence: the change-password / force-change-password
+    // actions below must stay reachable while the password fence is active;
+    // the action switch re-enforces the fence for every other mutation.
+    const auth = await requireAuth({ allowDuringPasswordFence: true });
     if (isErrorResponse(auth)) return auth;
 
-    const tenantId = "default";
+    const tenantId = auth.tenantId;
 
     const body = await request.json();
     const { userId, action: updateAction, role, status, displayName, firstName, lastName, email, phone, emergencyContact, bankAccount, reportingManager, managerEmail, domainWork, allottedTeam, department, designation } = body;
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
+    }
+
+    // F2 fix: during the forced-password-change fence only the two password
+    // actions stay reachable — every other mutation fails closed.
+    if (auth.mustChangePassword && updateAction !== "change-password" && updateAction !== "force-change-password") {
+      return NextResponse.json(
+        { error: "Password change required", code: "PASSWORD_CHANGE_REQUIRED" },
+        { status: 403 }
+      );
     }
 
     // Resolve the target. Callers may pass an email (e.g. onboarding rows store
@@ -869,7 +881,7 @@ export async function DELETE(request: NextRequest) {
     const auth = await requireSuperAdmin();
     if (isErrorResponse(auth)) return auth;
 
-    const tenantId = "default";
+    const tenantId = auth.tenantId;
 
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId");

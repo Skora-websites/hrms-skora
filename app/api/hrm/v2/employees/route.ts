@@ -15,8 +15,16 @@ import { isDirectReport, managerMatches } from "@/lib/reporting-line";
 import { getDb } from "@/lib/db/mongo-helper";
 import { ObjectId } from "@/lib/db/mysql";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import { normalizeRole } from "@/lib/rbac";
 import { validatePasswordPolicy } from "@/lib/password-policy";
+
+/** 13-char unambiguous temporary password (no 0/O/1/l/I). */
+function generateTempPassword(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  const rand = crypto.randomBytes(10);
+  return "Sk-" + Array.from(rand, (b) => alphabet[b % alphabet.length]).join("");
+}
 
 // Create/delete of employees is an HR function. requireAdmin alone would let
 // any manager create or remove accounts, so these are gated explicitly.
@@ -64,7 +72,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
   const auth = await requireAuth();
   if (isErrorResponse(auth)) return auth;
 
-  const tenantId = "default";
+  const tenantId = auth.tenantId;
 
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
@@ -191,7 +199,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     return forbidden("Only HR admins can create employees");
   }
 
-  const tenantId = "default";
+  const tenantId = auth.tenantId;
 
   const parsed = await parseBody(request, employeeCreateSchema);
   if (!parsed.success) return parsed.response!;
@@ -225,7 +233,10 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   // Default credentials are intentionally weak — force a password change on
   // first login instead of leaving a permanent shared password in place.
   // HR-provided passwords must satisfy the CEO's minimum-length policy.
-  const password = body.password || "Employee@123";
+  // F1 fix: no shared default password. When HR does not supply one, a unique
+  // high-entropy temporary password is generated and returned in the response
+  // (mustChangePassword forces a real password at first login).
+  const password = body.password || generateTempPassword();
   if (body.password) {
     const policyError = await validatePasswordPolicy(body.password);
     if (policyError) return badRequest(policyError);
@@ -281,7 +292,12 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     // Non-blocking trigger error
   }
 
-  return NextResponse.json({ data: employee }, { status: 201 });
+  // Surface the generated temp password to the HR caller only when HR did
+  // not supply one (same handoff pattern as the onboarding-approval flow).
+  return NextResponse.json(
+    { data: body.password ? employee : { ...employee, tempPassword: password } },
+    { status: 201 }
+  );
 }, { label: "HRM Employees" });
 
 export const PATCH = withErrorHandler(async (request: NextRequest) => {

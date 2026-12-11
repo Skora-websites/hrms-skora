@@ -2,6 +2,8 @@
 // Role-Based Access Control (RBAC)
 // ══════════════════════════════════════════════════════════════════
 
+import crypto from "crypto";
+
 import { SUPER_ADMIN_EMAILS } from "@/lib/constants";
 import { ROLE_GATED_PAGES } from "@/lib/route-gates";
 
@@ -53,8 +55,31 @@ export const LEGACY_ROLE_MAP: Record<string, Role> = {
 /** Normalize arbitrary stored/legacy role values to a known role. */
 export function normalizeRole(role: string | undefined | null): Role {
   const normalized = String(role ?? "").trim().toLowerCase();
-  if ((ROLES as Record<string, string>)[normalized]) return normalized as Role;
-  return LEGACY_ROLE_MAP[normalized] ?? "employee";
+  // Legacy aliases resolve FIRST: "admin" is both a canonical ROLES value
+  // and a legacy alias for "hr_admin" (pinned by rbac.test.ts). Checking
+  // ROLES before the map made that alias unreachable again. Every canonical
+  // role has an identity entry in the map, so only true aliases change.
+  const legacy = LEGACY_ROLE_MAP[normalized];
+  if (legacy) return legacy;
+  // Case-insensitive canonical match for any value the map does not cover.
+  for (const value of Object.values(ROLES)) {
+    if (value === normalized) return value as Role;
+  }
+  // Unknown values fail closed to "employee".
+  return "employee";
+}
+
+/** F5 (CWE-208): constant-time role comparison for authorization gates.
+ *  Both sides are hashed to fixed-length digests, making timingSafeEqual
+ *  valid for any input length and ensuring comparison time never depends
+ *  on how much of the role string matches. */
+export function rolesEqual(
+  roleA: string | undefined | null,
+  roleB: string | undefined | null
+): boolean {
+  const ha = crypto.createHash("sha256").update(String(roleA ?? "")).digest();
+  const hb = crypto.createHash("sha256").update(String(roleB ?? "")).digest();
+  return crypto.timingSafeEqual(ha, hb);
 }
 
 export const ROLE_HIERARCHY: Record<Role, number> = {

@@ -20,7 +20,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
   const auth = await requireAuth();
   if (isErrorResponse(auth)) return auth;
 
-  const tenantId = "default";
+  const tenantId = auth.tenantId;
 
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
@@ -107,7 +107,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     const auth = await requireAuth();
     if (isErrorResponse(auth)) return auth;
 
-    const tenantId = "default";
+    const tenantId = auth.tenantId;
 
     const body = await request.json();
     if (!body.taskId || !body.content) {
@@ -136,7 +136,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   const auth = await requireHrLevel();
   if (isErrorResponse(auth)) return auth;
 
-  const tenantId = "default";
+  const tenantId = auth.tenantId;
 
   const body = await request.json();
   if (!body.title) {

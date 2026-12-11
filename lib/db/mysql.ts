@@ -256,7 +256,9 @@ const HIGH_FREQUENCY_SCHEMAS: Record<string, string> = {
   sessions: `
     \`token\` varchar(255) DEFAULT NULL,
     \`userId\` varchar(64) DEFAULT NULL,
+    \`expiresAt\` datetime(3) DEFAULT NULL,
     KEY \`ix_sessions_token\` (\`token\`),
+    KEY \`ix_sessions_expiresAt\` (\`expiresAt\`),
   `,
   payroll_transactions: `
     \`payrollRunId\` varchar(64) DEFAULT NULL,
@@ -415,6 +417,21 @@ interface SqlCondition {
   params: any[];
 }
 
+// F2: filter keys reach two sink classes — backtick-quoted column names and
+// JSON_VALUE(payload, '$.${key}') path literals. Non-column keys were
+// previously interpolated unescaped, so a crafted key could close the path
+// string and inject SQL. Keys are now validated against a strict identifier
+// charset before use; anything else is rejected, never interpolated.
+const SAFE_FILTER_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+
+function filterColumnExpr(columns: Set<string>, key: string): string {
+  if (columns.has(key)) return `\`${key}\``;
+  if (!SAFE_FILTER_KEY.test(key)) {
+    throw new Error(`Invalid filter key: ${JSON.stringify(key)}`);
+  }
+  return `JSON_VALUE(payload, '$.${key}')`;
+}
+
 function parseFilter(tableName: string, columns: Set<string>, filter: Record<string, any>): SqlCondition {
   const parts: string[] = [];
   const params: any[] = [];
@@ -465,7 +482,7 @@ function parseFilter(tableName: string, columns: Set<string>, filter: Record<str
       const opKeys = Object.keys(val);
       for (const op of opKeys) {
         const opVal = val[op];
-        const colExpr = columns.has(key) ? `\`${key}\`` : `JSON_VALUE(payload, '$.${key}')`;
+        const colExpr = filterColumnExpr(columns, key);
 
         if (op === "$eq") {
           parts.push(`${colExpr} = ?`);
@@ -506,8 +523,11 @@ function parseFilter(tableName: string, columns: Set<string>, filter: Record<str
             params.push(...opVal.map(cleanValueForSql));
           }
         } else if (op === "$regex") {
+          if (typeof opVal !== "string" || opVal.length > 256) {
+            throw new Error("Invalid $regex filter");
+          }
           parts.push(`${colExpr} REGEXP ?`);
-          params.push(String(opVal));
+          params.push(opVal);
         } else if (op === "$exists") {
           parts.push(opVal ? `${colExpr} IS NOT NULL` : `${colExpr} IS NULL`);
         }
@@ -524,11 +544,12 @@ function parseFilter(tableName: string, columns: Set<string>, filter: Record<str
         params.push(cleanValueForSql(val));
       }
     } else {
-      // In payload
+      // In payload — F2: key validated before interpolation.
+      const colExpr = filterColumnExpr(columns, key);
       if (val === null) {
-        parts.push(`JSON_VALUE(payload, '$.${key}') IS NULL`);
+        parts.push(`${colExpr} IS NULL`);
       } else {
-        parts.push(`JSON_VALUE(payload, '$.${key}') = ?`);
+        parts.push(`${colExpr} = ?`);
         params.push(String(cleanValueForSql(val)));
       }
     }
@@ -587,6 +608,10 @@ export class MySQLCursor<T = any> {
         const dir = this.sortObj[k] === -1 ? "DESC" : "ASC";
         if (columns.has(k)) {
           return `\`${k}\` ${dir}`;
+        }
+        // F2: sort keys get the same charset validation as filter keys.
+        if (!SAFE_FILTER_KEY.test(k)) {
+          throw new Error(`Invalid sort key: ${JSON.stringify(k)}`);
         }
         return `JSON_VALUE(payload, '$.${k}') ${dir}`;
       });
@@ -890,7 +915,7 @@ export class MySQLCollection<T = any> {
     const pool = getMySQLPool();
     const columns = await getTableColumns(this.tableName);
     const { sql: whereSql, params } = parseFilter(this.tableName, columns, filter);
-    const colExpr = columns.has(field) ? `\`${field}\`` : `JSON_VALUE(payload, '$.${field}')`;
+    const colExpr = filterColumnExpr(columns, field);
     const sql = `SELECT DISTINCT ${colExpr} as val FROM \`${this.tableName}\` WHERE ${whereSql} AND ${colExpr} IS NOT NULL`;
     const [rows] = await pool.query<RowDataPacket[]>(sql, params);
     return rows.map((r) => r.val);

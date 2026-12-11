@@ -20,7 +20,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
   const auth = await requireAdmin();
   if (isErrorResponse(auth)) return auth;
 
-  const tenantId = "default";
+  const tenantId = auth.tenantId;
 
   const { searchParams } = new URL(request.url);
   const type = searchParams.get("type");
@@ -71,7 +71,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   const auth = await requireAdmin();
   if (isErrorResponse(auth)) return auth;
 
-  const tenantId = "default";
+  const tenantId = auth.tenantId;
 
   const body = await request.json();
   const action = body.action || "create_job";

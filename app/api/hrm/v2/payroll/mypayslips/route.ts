@@ -7,7 +7,7 @@ export async function GET(request: NextRequest) {
     const auth = await requireAuth();
     if (isErrorResponse(auth)) return auth;
 
-    const tenantId = "default";
+    const tenantId = auth.tenantId;
     const transactions = await getEmployeePayrollTransactions(tenantId, auth.userId);
 
     const payslips = transactions.map((t: any) => {

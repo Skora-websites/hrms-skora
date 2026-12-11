@@ -19,7 +19,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
   const auth = await requireAuth();
   if (isErrorResponse(auth)) return auth;
 
-  const tenantId = "default";
+  const tenantId = auth.tenantId;
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
   const status = searchParams.get("status") || undefined;
@@ -61,7 +61,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   const auth = await requireAuth();
   if (isErrorResponse(auth)) return auth;
 
-  const tenantId = "default";
+  const tenantId = auth.tenantId;
   const body = await request.json().catch(() => null);
   if (!body) return badRequest("Request body must be valid JSON");
 

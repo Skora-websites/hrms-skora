@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     const auth = await requireAuth();
     if (isErrorResponse(auth)) return auth;
 
-    const tenantId = "default";
+    const tenantId = auth.tenantId;
     const { searchParams } = new URL(request.url);
     const orgId = searchParams.get("organizationId") || undefined;
 

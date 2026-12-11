@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSession, signInWithMongo, signCookieValue, SESSION_COOKIE_OPTIONS, SESSION_EXPIRES_IN_MS } from "@/lib/auth";
 import { withErrorHandler, badRequest, ApiError } from "@/lib/api-handler";
-import { HRMS_ACCOUNT_ROLES } from "@/lib/constants";
 import { getSessionTimeoutMs } from "@/lib/session-policy";
 import { checkRateLimit, recordFailure, clearFailures, clientIp, type RateLimitOptions } from "@/lib/rate-limit";
 
@@ -57,29 +56,10 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   // Create session in database
   const sessionToken = await createSession(user.id);
 
-  // ── Role-by-email: the authoritative HRMS_ACCOUNT_ROLES map decides the role. ──
-  // Self-heal the stored record so API-level permission checks agree with the
-  // cookie-driven dashboard routing, then set the cookie from the mapped role.
-  const normalizedEmail = email.toLowerCase().trim();
-  const mappedAccount = HRMS_ACCOUNT_ROLES[normalizedEmail];
-  let effectiveRole = user.role;
-  if (mappedAccount && mappedAccount.role !== user.role) {
-    effectiveRole = mappedAccount.role;
-    try {
-      const { getDb } = await import("@/lib/db/mongo-helper");
-      const db = await getDb();
-      if (db) {
-        await db
-          .collection("users")
-          .updateOne(
-            { email: normalizedEmail },
-            { $set: { role: effectiveRole, updatedAt: new Date() } }
-          );
-      }
-    } catch {
-      // Self-heal is best-effort; the cookie below still routes by the mapped role.
-    }
-  }
+  // F6: the hardcoded HRMS_ACCOUNT_ROLES email→role override is removed.
+  // The DB is the single source of truth for roles (verifySession re-reads
+  // the role on every request); no static map may elevate accounts at login.
+  const effectiveRole = user.role;
 
   const response = NextResponse.json({ success: true });
   // Session lifetime honors the CEO's Session Timeout setting when configured

@@ -11,7 +11,7 @@ export const GET = withErrorHandler(async () => {
   const auth = await requireAuth();
   if (isErrorResponse(auth)) return auth;
 
-  const tenantId = "default";
+  const tenantId = auth.tenantId;
   const categories = await getExpenseCategories(tenantId);
   return NextResponse.json({ success: true, data: categories });
 });
@@ -20,7 +20,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   const auth = await requireHrLevel();
   if (isErrorResponse(auth)) return auth;
 
-  const tenantId = "default";
+  const tenantId = auth.tenantId;
   const body = await request.json().catch(() => null);
   if (!body) return badRequest("Request body must be valid JSON");
 

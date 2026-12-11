@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { verifyCookieValue } from "@/lib/edge-cookies";
 import { PROTECTED_HRMS_PREFIXES, STALENESS_PREFIX_ROLES } from "@/lib/route-gates";
+import { fenceSession } from "@/lib/middleware-fence";
 
 // ── Forced-password-change fence (DB-backed, cached) ────────────────────
 // The signed `must_change_password` cookie is the fast path, but it can be
@@ -62,28 +63,6 @@ function dashboardFor(role: string | undefined): string {
 // Derived from lib/route-gates.ts (single source shared with lib/rbac.ts).
 const PROTECTED_PREFIX_ROLES = STALENESS_PREFIX_ROLES;
 
-async function freshRoleRequired(request: NextRequest, sessionCookie: string | undefined): Promise<string | null> {
-  if (!sessionCookie) return null;
-  const cached = roleCache.get(sessionCookie);
-  const now = Date.now();
-  if (cached && now - cached.at < ROLE_CACHE_TTL_MS) return cached.role;
-  let role: string | null = null;
-  try {
-    const res = await fetch(new URL("/api/auth/fence-check", request.nextUrl.origin), {
-      headers: { cookie: `session=${sessionCookie}` },
-    });
-    if (res.ok) {
-      const data = await res.json();
-      role = typeof data?.role === "string" && data.role ? data.role : null;
-    }
-  } catch {
-    role = null; // fail-open: cookie value remains authoritative
-  }
-  if (roleCache.size > 5000) roleCache.clear();
-  roleCache.set(sessionCookie, { role, at: now });
-  return role;
-}
-
 async function roleStalenessRedirect(
   request: NextRequest,
   pathname: string,
@@ -98,21 +77,31 @@ async function roleStalenessRedirect(
       break;
     }
   }
-  if (!required) return null;
-  if (userRole === "super_admin" || required.includes(userRole)) return null;
-  // Cookie disagrees with the route's role gate — verify against the DB.
-  const freshRole = await freshRoleRequired(request, sessionCookie);
-  if (freshRole && (freshRole === "super_admin" || required.includes(freshRole))) {
-    // The cookie is stale but the account legitimately holds this role →
-    // let the navigation proceed; API-level checks use the live session.
-    return null;
-  }
-  // Genuinely not allowed (or DB unreachable) → correct dashboard target.
-  return NextResponse.redirect(new URL(dashboardFor(freshRole || userRole), request.url));
-}
+  if (!required || !sessionCookie) return null;
 
-const roleCache = new Map<string, { role: string | null; at: number }>();
-const ROLE_CACHE_TTL_MS = 60_000;
+  // F7 + F8: the DB fence now runs for EVERY protected-prefix visit (cached
+  // 60s), not only when the cookie disagrees with the route gate. A cookie
+  // whose stale role still satisfied the route previously never re-verified,
+  // so demotions were invisible to the edge for the full cookie lifetime,
+  // and revoked sessions kept page access until cookie expiry.
+  const fence = await fenceSession(request, sessionCookie);
+  if (fence.status === "dead") {
+    // Session revoked or user disabled → bounce to login, clear cookies.
+    const res = NextResponse.redirect(new URL("/hrms/login", request.url));
+    res.cookies.delete("session");
+    res.cookies.delete("user_role");
+    return res;
+  }
+  if (fence.status === "ok") {
+    if (fence.role === "super_admin" || required.includes(fence.role)) return null;
+    // Live DB role no longer holds this access → correct dashboard target.
+    return NextResponse.redirect(new URL(dashboardFor(fence.role), request.url));
+  }
+  // DB/fence unreachable → fall back to the signed cookie (edge fail-open;
+  // the API layer's verifySession fail-closes on every request).
+  if (userRole === "super_admin" || required.includes(userRole)) return null;
+  return NextResponse.redirect(new URL(dashboardFor(userRole), request.url));
+}
 
 // ── Routes that require authentication ────────────────────
 // Derived from lib/route-gates.ts (single source shared with lib/rbac.ts).

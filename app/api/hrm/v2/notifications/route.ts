@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
       if (auth.role === "employee") {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
-      const tenantId = "default";
+      const tenantId = auth.tenantId;
       const templates = await getNotificationTemplates(tenantId);
       return NextResponse.json({ data: templates });
     }
@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
       if (auth.role === "employee") {
         return NextResponse.json({ error: "Forbidden: insufficient permissions" }, { status: 403 });
       }
-      const tenantId = "default";
+      const tenantId = auth.tenantId;
       const template = await createNotificationTemplate(tenantId, body);
       return NextResponse.json({ data: template }, { status: 201 });
     }

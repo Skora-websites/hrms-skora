@@ -5,6 +5,12 @@ import { getDb } from "@/lib/db/mongo-helper";
 import { ObjectId } from "@/lib/db/mysql";
 import { generatePayslipPdf } from "@/lib/payslip-pdf";
 
+// Roles allowed to fetch an arbitrary payslip by id (the employee and
+// manager paths above are separately scoped). finance_admin holds PAYROLL
+// permissions. Previously ANY non-employee role — recruiter, auditor,
+// team_lead — passed straight through to an unscoped _id lookup.
+const HR_PAYROLL_ROLES = new Set(["super_admin", "hr_admin", "admin", "finance_admin"]);
+
 async function isDirectReport(managerId: string, employeeId: string): Promise<boolean> {
   try {
     const db = await getDb();
@@ -34,7 +40,7 @@ export async function GET(request: NextRequest) {
     const id = searchParams.get("id");
     if (!id) return NextResponse.json({ error: "id parameter required" }, { status: 400 });
 
-    const tenantId = "default";
+    const tenantId = auth.tenantId;
     let tx: any = null;
 
     // Non-CEO callers are limited to the last three months of payroll
@@ -47,12 +53,18 @@ export async function GET(request: NextRequest) {
       tx = own.find((t: any) => t.id === id);
       if (!tx) return NextResponse.json({ error: "Payslip not found" }, { status: 404 });
     } else {
+      // Access-control fix: only HR/finance roles may fetch an arbitrary
+      // payslip by id (recruiter/auditor/team_lead are now rejected).
+      if (!HR_PAYROLL_ROLES.has(auth.role)) {
+        return NextResponse.json({ error: "Forbidden: HR-level access required" }, { status: 403 });
+      }
       const db = await getDb();
       if (!db) return NextResponse.json({ error: "Database not available" }, { status: 503 });
       if (!ObjectId.isValid(id)) {
         return NextResponse.json({ error: "Invalid payslip ID" }, { status: 400 });
       }
-      tx = await db.collection("payroll_transactions").findOne({ _id: new ObjectId(id) });
+      // Tenant scoping: the bare _id lookup previously ignored tenantId.
+      tx = await db.collection("payroll_transactions").findOne({ _id: new ObjectId(id), tenantId });
       if (!tx) return NextResponse.json({ error: "Payslip not found" }, { status: 404 });
 
       // IDOR guard: Managers may only download their own payslip or their direct reports' payslips

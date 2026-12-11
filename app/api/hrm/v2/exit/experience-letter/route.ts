@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, isErrorResponse } from "@/lib/api-auth";
 import { getEmployeeExitById } from "@/services/hrm/exit";
+import { isDirectReport } from "@/lib/reporting-line";
 import { getDb } from "@/lib/db/mongo-helper";
 import { ObjectId } from "@/lib/db/mysql";
 import { generateExperienceLetterPdf } from "@/lib/experience-letter-pdf";
@@ -22,8 +23,23 @@ export async function GET(request: NextRequest) {
     const exit: any = await getEmployeeExitById(id);
     if (!exit) return NextResponse.json({ error: "Exit record not found" }, { status: 404 });
 
-    if (auth.role === "employee" && exit.userId !== auth.userId) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (auth.role === "employee") {
+      if (exit.userId !== auth.userId) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+    } else if (auth.role === "manager") {
+      // IDOR guard: managers may only fetch their own or a direct report's
+      // letter — previously any manager could fetch any employee's letter.
+      if (exit.userId !== auth.userId && !(await isDirectReport(auth.userId, String(exit.userId)))) {
+        return NextResponse.json(
+          { error: "Forbidden: you can only view your direct reports' experience letters" },
+          { status: 403 }
+        );
+      }
+    } else if (!["super_admin", "hr_admin", "admin"].includes(auth.role)) {
+      // Any other non-HR role (recruiter, auditor, team_lead, finance_admin)
+      // previously had unrestricted access to every experience letter.
+      return NextResponse.json({ error: "Forbidden: HR-level access required" }, { status: 403 });
     }
     if (exit.status !== "completed") {
       return NextResponse.json({ error: "Experience letter is issued only after exit completion" }, { status: 400 });

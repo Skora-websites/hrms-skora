@@ -1,5 +1,6 @@
 import "server-only";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import { getDb } from "@/lib/db/mysql";
 import {
   hrmUsersService,
@@ -35,6 +36,13 @@ import type {
 function sanitizeEmployee<T extends Record<string, any>>(u: T): T {
   const { passwordHash: _ph, password: _pw, ...rest } = u as any;
   return rest as T;
+}
+
+/** 13-char unambiguous temporary password (no 0/O/1/l/I). */
+function generateTempPassword(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  const rand = crypto.randomBytes(10);
+  return "Sk-" + Array.from(rand, (b) => alphabet[b % alphabet.length]).join("");
 }
 
 export async function getEmployees(tenantId: string): Promise<HRMUser[]> {
@@ -214,6 +222,11 @@ export async function createEmployee(
     emergencyPhone?: string;
     reportingManager?: string;
     employmentType?: string;
+    /** Pre-hashed credential — skips the internal bcrypt pass. */
+    passwordHash?: string;
+    /** Force a password change at first login (fence). */
+    mustChangePassword?: boolean;
+    passwordChangedAt?: Date;
   }
 ): Promise<HRMUser> {
   const rawName = data.displayName || data.name || `${data.firstName || ""} ${data.lastName || ""}`.trim() || data.email;
@@ -222,8 +235,13 @@ export async function createEmployee(
   const lastName = data.lastName || nameParts.slice(1).join(" ") || "";
   const displayName = rawName;
   const employeeCode = data.employeeCode || `EMP-${String(Date.now()).slice(-4)}`;
-  const password = data.password || "Employee@123";
-  const passwordHash = await bcrypt.hash(password, 10);
+  // F1 fix: no shared default password. Callers pass either a plaintext
+  // password (hashed here at cost 12) or a precomputed passwordHash. When
+  // neither is provided, a unique random temporary password is generated —
+  // never a hard-coded shared value.
+  const passwordHash =
+    data.passwordHash ??
+    (await bcrypt.hash(data.password || generateTempPassword(), 12));
   const department = data.department || data.departmentName || "Engineering";
   const designation = data.designation || data.designationName || "Staff";
 
@@ -254,6 +272,13 @@ export async function createEmployee(
     reportingManager: data.reportingManager || "",
     employmentType: data.employmentType || "permanent",
     passwordHash,
+    // Persist the fence flag — it was previously dropped here, so accounts
+    // created via createEmployee (bulk import, HR single-create) were never
+    // actually fenced behind a password change.
+    mustChangePassword:
+      data.mustChangePassword === true ||
+      (!data.password && !data.passwordHash),
+    passwordChangedAt: data.passwordChangedAt || new Date(),
     createdAt: new Date(),
     updatedAt: new Date(),
   };

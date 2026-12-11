@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db/mongo-helper";
+import { rolesEqual } from "@/lib/rbac";
 import {
   getPayGroups,
   createPayGroup,
@@ -57,7 +58,7 @@ export async function GET(request: NextRequest) {
     const auth = await requireAuth();
     if (isErrorResponse(auth)) return auth;
 
-    const tenantId = "default";
+    const tenantId = auth.tenantId;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
@@ -69,7 +70,7 @@ export async function GET(request: NextRequest) {
     const HR_LEVEL_ROLES = new Set(["super_admin", "hr_admin", "admin"]);
 
     // Payroll is admin+ only (except employees viewing their own transactions)
-    if (auth.role === "employee") {
+    if (rolesEqual(auth.role, "employee")) {
       if (type === "transactions" && userId === auth.userId) {
         const transactions = await getEmployeePayrollTransactions(tenantId, userId);
         return NextResponse.json({ data: transactions });
@@ -102,11 +103,11 @@ export async function GET(request: NextRequest) {
 
     if (type === "transactions") {
       // Non-CEO viewers see only the last three months of payroll history.
-      const threeMonthWindow = auth.role !== "super_admin";
+      const threeMonthWindow = !rolesEqual(auth.role, "super_admin");
       if (userId) {
         // Manager scoping: a manager may only read direct reports' salary
         // data; org-wide payroll reads are an HR-level capability.
-        if (auth.role === "manager" && userId !== auth.userId && !(await isDirectReport(auth.userId, userId))) {
+        if (rolesEqual(auth.role, "manager") && userId !== auth.userId && !(await isDirectReport(auth.userId, userId))) {
           return NextResponse.json({ error: "Forbidden: you can only view your direct reports' payroll" }, { status: 403 });
         }
         let transactions = await getEmployeePayrollTransactions(tenantId, userId);
@@ -158,7 +159,7 @@ export async function POST(request: NextRequest) {
     const auth = await requireHrLevel();
     if (isErrorResponse(auth)) return auth;
 
-    const tenantId = "default";
+    const tenantId = auth.tenantId;
 
     const body = await request.json();
     const action = body.action;

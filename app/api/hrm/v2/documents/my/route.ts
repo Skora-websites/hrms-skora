@@ -37,7 +37,7 @@ export async function GET() {
     const auth = await requireAuth();
     if (isErrorResponse(auth)) return auth;
 
-    const tenantId = "default";
+    const tenantId = auth.tenantId;
     const docs: MyDocument[] = [];
     const db = await getDb();
 
