@@ -397,11 +397,21 @@ function rowToDoc<T = any>(row: any): T | null {
   return doc as T;
 }
 
-function cleanValueForSql(val: any): any {
+// ISO-8601 datetime literal, e.g. 2026-12-11T12:11:04.828Z (optionally with
+// millis and Z). MySQL strict mode rejects the 'T'/'Z' form in DATETIME
+// columns, while services across the codebase stamp timestamps this way.
+const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?$/;
+
+export function cleanValueForSql(val: any): any {
   if (val === undefined) return null;
   if (val instanceof ObjectId) return val.toString();
   if (val instanceof Date) {
     return val.toISOString().slice(0, 23).replace("T", " ");
+  }
+  if (typeof val === "string" && ISO_DATETIME_RE.test(val)) {
+    // Normalize to the canonical 'YYYY-MM-DD HH:MM:SS[.mmm]' form (UTC-naive,
+    // matching the Date-object branch) so DATETIME columns accept it.
+    return val.replace("Z", "").replace("T", " ");
   }
   if (typeof val === "boolean") return val ? 1 : 0;
   if (typeof val === "object" && val !== null && !Buffer.isBuffer(val)) {
