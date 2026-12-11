@@ -29,6 +29,16 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // PDFKit loads its standard-font .afm files via __dirname at runtime.
+  // Bundled by webpack, those paths break (ENOENT) and every payslip
+  // download 500s - the UI then silently falls back to a .txt statement.
+  // Require PDFKit natively from node_modules instead (the production
+  // flow installs node_modules on the server), and keep its font data
+  // in the output trace for standalone builds.
+  serverExternalPackages: ["pdfkit"],
+  outputFileTracingIncludes: {
+    "/api/hrm/v2/payroll/payslip-pdf": ["./node_modules/pdfkit/**/*"],
+  },
   async headers() {
     return [
       {
