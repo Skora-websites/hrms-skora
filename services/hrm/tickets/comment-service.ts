@@ -31,7 +31,7 @@ export async function addTicketComment(
     throw new Error("Ticket not found");
   }
 
-  const nowIso = new Date().toISOString();
+  const now = new Date().toISOString().slice(0, 23).replace("T", " ");
   const commentDoc = {
     tenantId,
     ticketId: input.ticketId,
@@ -43,8 +43,8 @@ export async function addTicketComment(
     kind: input.kind || "message",
     visibility: input.visibility || "public",
     attachments: input.attachments || [],
-    deliveredAt: nowIso,
-    createdAt: nowIso,
+    deliveredAt: now,
+    createdAt: now,
   };
 
   const res = await db.collection("ticket_comments").insertOne(commentDoc as any);
@@ -52,7 +52,7 @@ export async function addTicketComment(
   // Update ticket's updatedAt
   await db.collection("tickets").updateOne(
     { _id: ticket._id },
-    { $set: { updatedAt: nowIso } }
+    { $set: { updatedAt: now } }
   );
 
   // Trigger non-blocking notifications for public messages

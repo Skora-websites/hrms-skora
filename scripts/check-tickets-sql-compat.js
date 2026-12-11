@@ -104,6 +104,31 @@ function loadEnv() {
     failed++;
   }
 
+  // Datetime format: DATETIME columns reject ISO 'T'/'Z' strings (the live
+  // "Incorrect datetime value" bug) but accept the shim's canonical format.
+  // NOTE: MariaDB leniently accepts ISO 'T'/'Z' datetime strings; MySQL
+  // (strict mode) rejects them — that is the live bug this guards against.
+  // On a MariaDB dev box this case is informational, not a failure.
+  try {
+    await conn.query(
+      "INSERT INTO `tickets` (`legacyId`, `tenantId`, `payload`, `createdAt`) VALUES ('iso-bad', 'default', '{}', ?)",
+      ["2026-12-11T12:11:04.828Z"]
+    );
+    console.log("WARN    ISO 'T'/'Z' datetime accepted (lenient engine, e.g. MariaDB) — MySQL strict would reject it");
+  } catch {
+    console.log("OK      ISO 'T'/'Z' datetime correctly rejected by DATETIME column");
+  }
+  try {
+    await conn.query(
+      "INSERT INTO `tickets` (`legacyId`, `tenantId`, `payload`, `createdAt`) VALUES ('iso-good', 'default', '{}', ?)",
+      ["2026-12-11 12:11:04.828"]
+    );
+    console.log("OK      MySQL-format datetime ('YYYY-MM-DD HH:MM:SS.mmm') accepted");
+  } catch (e) {
+    console.log(`FAILED  MySQL-format datetime rejected -> [${e.code}] ${e.message}`);
+    failed++;
+  }
+
   await conn.query("DROP DATABASE IF EXISTS hrms_tickets_compat_check");
   await conn.end();
   if (failed > 0) {

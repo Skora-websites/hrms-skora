@@ -52,7 +52,8 @@ export async function createTicket(
   const assigneeId = routing.assignedUserId || null;
   const assigneeName = routing.assignedUserName || null;
 
-  const nowIso = new Date().toISOString();
+  // MySQL-safe datetime string: DATETIME columns reject the ISO 'T'/'Z' form
+  const now = new Date().toISOString().slice(0, 23).replace("T", " ");
   const ticketDoc = {
     tenantId,
     ticketNumber,
@@ -78,8 +79,8 @@ export async function createTicket(
     assignedBy: routing.matchedRuleName ? `Auto-Rule: ${routing.matchedRuleName}` : null,
     activeTransfer: null,
     attachments: input.attachments || [],
-    createdAt: nowIso,
-    updatedAt: nowIso,
+    createdAt: now,
+    updatedAt: now,
     closedAt: null,
   };
 
@@ -99,7 +100,7 @@ export async function createTicket(
     }`,
     kind: "system",
     visibility: "public",
-    createdAt: nowIso,
+    createdAt: now,
   } as any);
 
   // Trigger non-blocking notifications
@@ -293,15 +294,15 @@ export async function updateTicket(
 
   if (!ticket) throw new Error("Ticket not found");
 
-  const nowIso = new Date().toISOString();
-  const patch: any = { updatedAt: nowIso };
+  const now = new Date().toISOString().slice(0, 23).replace("T", " ");
+  const patch: any = { updatedAt: now };
 
   const systemNotes: string[] = [];
 
   if (updates.status && updates.status !== ticket.status) {
     patch.status = updates.status;
     if (updates.status === "closed" || updates.status === "resolved") {
-      patch.closedAt = nowIso;
+      patch.closedAt = now;
     } else {
       patch.closedAt = null;
     }
@@ -338,7 +339,7 @@ export async function updateTicket(
       body: `${systemNotes.join(" • ")} by ${updatedBy.userName}`,
       kind: "system",
       visibility: "public",
-      createdAt: nowIso,
+      createdAt: now,
     } as any);
   }
 

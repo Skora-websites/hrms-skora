@@ -43,8 +43,8 @@ export async function createTicketTransfer(
     priority: input.priority,
     status: "pending" as const,
     note: input.note || "",
-    sentAt: new Date().toISOString(),
-    createdAt: new Date(),
+    sentAt: new Date().toISOString().slice(0, 23).replace("T", " "),
+    createdAt: new Date().toISOString().slice(0, 23).replace("T", " "),
   };
 
   const res = await db.collection("ticket_transfers").insertOne(transferDoc as any);
@@ -56,7 +56,7 @@ export async function createTicketTransfer(
     {
       $set: {
         activeTransfer: { id: transferId, ...transferDoc },
-        updatedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString().slice(0, 23).replace("T", " "),
       },
     }
   );
@@ -72,7 +72,7 @@ export async function createTicketTransfer(
     body: `Inter-department transfer requested to ${input.toDepartment} (${input.direction === "manager" ? "Direct to Manager" : `Target Agent: ${input.toUserName || "Any"}`}). Priority: ${input.priority.toUpperCase()}`,
     kind: "system",
     visibility: "internal",
-    createdAt: new Date().toISOString(),
+    createdAt: new Date().toISOString().slice(0, 23).replace("T", " "),
   } as any);
 
   // Notify receiving department managers
@@ -109,18 +109,18 @@ export async function decideTicketTransfer(
     throw new Error("Transfer request not found");
   }
 
-  const nowIso = new Date().toISOString();
+  const now = new Date().toISOString().slice(0, 23).replace("T", " ");
   const updateData: any = {
     status: decision,
-    updatedAt: new Date(),
+    updatedAt: new Date().toISOString().slice(0, 23).replace("T", " "),
   };
 
   if (decision === "approved") {
     updateData.approvedBy = decidedBy.userName;
-    updateData.approvedAt = nowIso;
+    updateData.approvedAt = now;
   } else {
     updateData.rejectedBy = decidedBy.userName;
-    updateData.rejectedAt = nowIso;
+    updateData.rejectedAt = now;
     updateData.rejectionReason = rejectionReason || "Transfer rejected by receiving department manager";
   }
 
@@ -138,7 +138,7 @@ export async function decideTicketTransfer(
   if (ticket) {
     const ticketUpdates: any = {
       activeTransfer: null,
-      updatedAt: nowIso,
+      updatedAt: now,
     };
 
     if (decision === "approved") {
@@ -168,7 +168,7 @@ export async function decideTicketTransfer(
         : `Transfer rejected by ${decidedBy.userName}. Reason: ${rejectionReason || "None provided"}.`,
       kind: "system",
       visibility: "internal",
-      createdAt: nowIso,
+      createdAt: now,
     } as any);
 
     // Trigger non-blocking notifications
