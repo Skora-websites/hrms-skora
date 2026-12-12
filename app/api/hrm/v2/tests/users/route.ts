@@ -16,7 +16,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Database not available" }, { status: 503 });
     }
 
-    const query: any = { status: { $ne: "archived" } };
+    // Exclude archived AND departed statuses — mirrors the dashboard-summary
+    // semantics ($nin: inactive/disabled/terminated/resigned) so disabled
+    // employees can't be assigned assessments.
+    const query: any = { status: { $nin: ["archived", "inactive", "disabled", "terminated", "resigned"] } };
     // If manager, default to employees in their department or allow all if permitted
     const { searchParams } = new URL(request.url);
     const department = searchParams.get("department");

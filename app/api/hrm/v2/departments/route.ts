@@ -48,7 +48,10 @@ export async function GET(request: NextRequest) {
       try {
         const db = await getDb();
         if (db) {
-          const users = await db.collection("users").find({ status: { $ne: "archived" } }).toArray();
+          // Mirror the dashboard-summary status semantics: departments derived
+          // only from active-roster users (archived/inactive/disabled/terminated/
+          // resigned members no longer keep a department in the pickers).
+          const users = await db.collection("users").find({ status: { $nin: ["archived", "inactive", "disabled", "terminated", "resigned"] } }).toArray();
           const deptSet = new Set<string>();
           users.forEach((u: any) => {
             const d = String(u.department || u.departmentName || "").trim();

@@ -203,7 +203,7 @@ export async function submitEarlyDepartureAction(userId: string, dateStr: string
     //    management even when no reporting manager is assigned.
     const hrAndCeo = await db.collection("users").find({
       role: { $in: ["super_admin", "hr_admin", "admin"] },
-      status: { $nin: ["inactive", "disabled"] },
+      status: { $nin: ["inactive", "disabled", "terminated", "resigned"] },
     }).project({ _id: 1, displayName: 1 }).toArray();
     for (const u of hrAndCeo) {
       if (String(u._id) !== auth.userId) recipientIds.add(String(u._id));
@@ -272,7 +272,7 @@ export async function fetchAttendanceRecordsAction(filter?: {
 
     // 1. Fetch user department lookup map for enrichment
     const allUsers = await db.collection("users").find({
-      status: { $nin: ["inactive", "disabled"] },
+      status: { $nin: ["inactive", "disabled", "terminated", "resigned"] },
     }).toArray();
 
     const userDeptMap = new Map<string, string>();

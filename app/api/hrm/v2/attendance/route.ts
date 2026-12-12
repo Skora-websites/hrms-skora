@@ -38,7 +38,7 @@ async function getManagerDepartmentUserIds(userId: string, tenantId: string): Pr
 
   const users = await db.collection("users").find({
     $or: teamConditions,
-    status: { $nin: ["inactive", "disabled"] },
+    status: { $nin: ["inactive", "disabled", "terminated", "resigned"] },
   }).toArray();
 
   const idSet = new Set<string>();

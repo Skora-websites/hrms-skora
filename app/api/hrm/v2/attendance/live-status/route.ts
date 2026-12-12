@@ -18,7 +18,7 @@ export async function GET() {
     const userQuery: any = {
       tenantId: auth.tenantId,
       role: { $in: ["employee", "manager", "hr_admin", "admin"] },
-      status: { $nin: ["inactive", "disabled"] },
+      status: { $nin: ["inactive", "disabled", "terminated", "resigned"] },
     };
 
     if (auth.role === "manager") {

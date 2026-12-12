@@ -118,7 +118,7 @@ export async function GET(request: NextRequest) {
     });
 
     const activeEmployees = regularUsers.filter((u: any) =>
-      u.status !== "inactive" && u.status !== "disabled" && u.status !== "terminated"
+      u.status !== "inactive" && u.status !== "disabled" && u.status !== "terminated" && u.status !== "resigned"
     );
 
     const managersList = (allUsers as any[]).filter((u: any) => {

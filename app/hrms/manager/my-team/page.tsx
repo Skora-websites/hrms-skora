@@ -84,6 +84,14 @@ export default function ManagerMyTeamPage() {
         const team = allUsers.filter((u: any) => {
           const r = (u.role || "").toLowerCase();
           if (r !== "employee" && r !== "agent") return false;
+          // Mirror the manager dashboard-summary semantics: inactive/disabled/
+          // terminated/resigned employees are not part of the active team.
+          // Without this, My Team's "Total" counts disabled users while the
+          // dashboard's "Direct Reports" correctly excludes them.
+          if (["inactive", "disabled", "terminated", "resigned"].includes(
+            (u.status || "active").toLowerCase()
+          ))
+            return false;
           if (managerDept) {
             const dept = (u.department || "").toLowerCase();
             return dept === managerDept.toLowerCase();

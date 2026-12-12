@@ -162,6 +162,11 @@ export default function PerformancePage() {
     if (!isManager) return users;
     const targetDept = managerDept.toLowerCase().trim();
     return users.filter((u) => {
+      // Exclude inactive/disabled/terminated/resigned — mirrors the
+      // dashboard-summary semantics so departed employees don't appear in the
+      // performance directory, summaries, or the goal-assignment dropdown.
+      const st = String((u as any).status || "active").toLowerCase();
+      if (["inactive", "disabled", "terminated", "resigned"].includes(st)) return false;
       const uDept = String(u.department || (u as any).departmentName || "").toLowerCase().trim();
       if (uDept && uDept === targetDept) return true;
       const rep = String((u as any).reportingManager || "").toLowerCase().trim();
