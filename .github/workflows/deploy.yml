@@ -67,6 +67,16 @@ jobs:
               git fetch origin main && git reset --hard origin/main
               npm install --production=false --legacy-peer-deps
               npm run db:migrate
+              # Sentry: sync DSN + build-time vars into the server env (idempotent upsert,
+              # values come from GitHub secrets; .env.production is untracked so it persists)
+              touch .env.production
+              sed -i '/^SENTRY_DSN=/d;/^NEXT_PUBLIC_SENTRY_DSN=/d;/^SENTRY_ORG=/d;/^SENTRY_PROJECT=/d;/^SENTRY_AUTH_TOKEN=/d' .env.production
+              printf 'SENTRY_DSN=%s\nNEXT_PUBLIC_SENTRY_DSN=%s\nSENTRY_ORG=%s\nSENTRY_PROJECT=%s\nSENTRY_AUTH_TOKEN=%s\n' \
+                "${{ secrets.SENTRY_DSN }}" \
+                "${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}" \
+                "${{ secrets.SENTRY_ORG }}" \
+                "${{ secrets.SENTRY_PROJECT }}" \
+                "${{ secrets.SENTRY_AUTH_TOKEN }}" >> .env.production
               npm run build
               chown -R www:www "$PROJECT_DIR/.next" 2>/dev/null || true
               chmod -R 755 "$PROJECT_DIR/.next" 2>/dev/null || true
