@@ -103,7 +103,7 @@ npm install
 npm run dev            # http://localhost:3010
 
 # Full verification (CI jaisa):
-node scripts/seed-test-accounts.js
+node scripts/seed-demo-users-mysql.js
 npx next build
 npm run test
 ```
@@ -121,9 +121,9 @@ npm run test
 ### Maintenance scripts
 
 ```bash
-node scripts/purge-except-ceo.js          # dry-run: kya delete hoga
-node scripts/purge-except-ceo.js --yes    # execute (backup to scripts/backup-purge.json)
-node scripts/seed-demo-data.js            # demo manager/employees + leave balances
+node scripts/inspect-db-mysql.js          # read-only DB inspection (tables/counts/users)
+node scripts/seed-demo-users-mysql.js     # demo manager/employees (idempotent upsert)
+node scripts/cleanup-mysql-test-data.js   # purge test/demo data (DRY-RUN default; --yes executes)
 ```
 
 ---

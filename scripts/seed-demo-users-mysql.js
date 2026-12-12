@@ -2,8 +2,8 @@
 /**
  * Seed the README-documented demo accounts into MySQL (idempotent upsert).
  *
- * The legacy scripts/seed-demo-data.js targets MongoDB, which this project
- * no longer runs (no driver, no MONGODB_URI) — left in place for reference.
+ * The legacy scripts/seed-demo-data.js targeted MongoDB and was deleted with
+ * the other mongo-era scripts (no driver, no MONGODB_URI in this project).
  * This version upserts only the three demo users so `npm run dev` login
  * works locally. Existing rows are never deleted; email is the unique key.
  *
