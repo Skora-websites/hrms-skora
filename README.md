@@ -131,6 +131,6 @@ node scripts/cleanup-mysql-test-data.js   # purge test/demo data (DRY-RUN defaul
 ## 7. Deployment
 
 - **Vercel** — `main` branch → production (`hrms-skora.vercel.app`); CLI se manual: `npx vercel deploy --prod --yes`
-- **GitHub Actions CI** (`.github/workflows/ci.yml`) — har push/PR pe: typecheck → lint → seed → build → start server → tests
+- **GitHub Actions CI** (`.github/workflows/ci.yml`) — har push/PR pe: typecheck → lint → migrate → seed → build → start server → tests
 - Env vars Vercel project settings mein set hain (`MYSQL_HOST`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE`, `HRMS_ACCOUNT_ROLES_JSON`, SMTP, etc.)
 - `package.json` scripts: `dev`, `build`, `start`, `cron`, `db:migrate`, `db:migrate:status`, `db:migrate:create`, `lint`, `test`

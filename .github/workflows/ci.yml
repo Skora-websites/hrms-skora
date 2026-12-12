@@ -62,8 +62,13 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Seed test accounts
-        run: node scripts/seed-test-accounts.js
+      - name: Migrate schema (MySQL)
+        run: npm run db:migrate
+
+      - name: Seed demo accounts
+        run: node scripts/seed-demo-users-mysql.js
+        env:
+          ALLOW_DEMO_SEED: "1"
 
       - name: Build production bundle
         run: npm run build
