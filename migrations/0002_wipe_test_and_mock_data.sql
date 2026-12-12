@@ -53,7 +53,9 @@ DELETE FROM sessions WHERE userId COLLATE utf8mb4_general_ci IN (SELECT userKey 
 DELETE FROM password_resets WHERE userId COLLATE utf8mb4_general_ci IN (SELECT userKey FROM tmp_dummy_user_keys);
 
 -- 4. Delete push notifications and subscriptions for dummy accounts
-DELETE FROM push_notifications WHERE sentTo COLLATE utf8mb4_general_ci IN (SELECT userKey FROM tmp_dummy_user_keys) OR sentBy COLLATE utf8mb4_general_ci IN (SELECT userKey FROM tmp_dummy_user_keys);
+-- (split: MySQL 8 forbids reopening a TEMPORARY table twice in one statement)
+DELETE FROM push_notifications WHERE sentTo COLLATE utf8mb4_general_ci IN (SELECT userKey FROM tmp_dummy_user_keys);
+DELETE FROM push_notifications WHERE sentBy COLLATE utf8mb4_general_ci IN (SELECT userKey FROM tmp_dummy_user_keys);
 DELETE FROM push_subscriptions WHERE userId COLLATE utf8mb4_general_ci IN (SELECT userKey FROM tmp_dummy_user_keys);
 
 -- 5. Delete dummy onboarding tasks
@@ -101,9 +103,11 @@ WHERE name LIKE 'Audit Project%'
    OR name LIKE 'Browser E2E%';
 
 -- 13. Delete mock tickets
+-- (split: MySQL 8 forbids reopening a TEMPORARY table twice in one statement)
 DELETE FROM tickets
-WHERE raisedById COLLATE utf8mb4_general_ci IN (SELECT userKey FROM tmp_dummy_user_keys)
-   OR assignedToId COLLATE utf8mb4_general_ci IN (SELECT userKey FROM tmp_dummy_user_keys)
+WHERE raisedById COLLATE utf8mb4_general_ci IN (SELECT userKey FROM tmp_dummy_user_keys);
+DELETE FROM tickets
+WHERE assignedToId COLLATE utf8mb4_general_ci IN (SELECT userKey FROM tmp_dummy_user_keys)
    OR subject LIKE 'Audit Support Ticket%'
    OR raisedById IS NULL;
 
