@@ -26,18 +26,123 @@ CREATE TABLE IF NOT EXISTS `attendance_audit` (
   KEY `ix_attendance_audit_changedAt` (`changedAt`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-ALTER TABLE `attendance`
-  ADD COLUMN IF NOT EXISTS `originalCheckIn` datetime(3) DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `originalCheckOut` datetime(3) DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `isAutoClosed` tinyint(1) DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS `autoCloseReason` text DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `source` varchar(30) DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `geoInDistanceMeters` double DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `geoInValid` tinyint(1) DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `geoOutDistanceMeters` double DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `geoOutValid` tinyint(1) DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `earlyDepartureRequested` tinyint(1) DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS `earlyDepartureReason` text DEFAULT NULL;
+-- MySQL 8 has no ADD COLUMN IF NOT EXISTS / CREATE INDEX IF NOT EXISTS
+-- (MariaDB-only syntax). Guard each column and index via information_schema
+-- + PREPARE, mirroring migration 0009's idempotency pattern.
 
-CREATE INDEX IF NOT EXISTS `ix_attendance_isAutoClosed` ON `attendance` (`isAutoClosed`);
-CREATE INDEX IF NOT EXISTS `ix_attendance_source` ON `attendance` (`source`);
+SET @col_exists = (SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attendance' AND COLUMN_NAME = 'originalCheckIn');
+SET @add_col = IF(@col_exists = 0,
+  'ALTER TABLE `attendance` ADD COLUMN `originalCheckIn` datetime(3) DEFAULT NULL',
+  'SELECT 1');
+PREPARE stmt FROM @add_col;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @col_exists = (SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attendance' AND COLUMN_NAME = 'originalCheckOut');
+SET @add_col = IF(@col_exists = 0,
+  'ALTER TABLE `attendance` ADD COLUMN `originalCheckOut` datetime(3) DEFAULT NULL',
+  'SELECT 1');
+PREPARE stmt FROM @add_col;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @col_exists = (SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attendance' AND COLUMN_NAME = 'isAutoClosed');
+SET @add_col = IF(@col_exists = 0,
+  'ALTER TABLE `attendance` ADD COLUMN `isAutoClosed` tinyint(1) DEFAULT 0',
+  'SELECT 1');
+PREPARE stmt FROM @add_col;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @col_exists = (SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attendance' AND COLUMN_NAME = 'autoCloseReason');
+SET @add_col = IF(@col_exists = 0,
+  'ALTER TABLE `attendance` ADD COLUMN `autoCloseReason` text DEFAULT NULL',
+  'SELECT 1');
+PREPARE stmt FROM @add_col;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @col_exists = (SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attendance' AND COLUMN_NAME = 'source');
+SET @add_col = IF(@col_exists = 0,
+  'ALTER TABLE `attendance` ADD COLUMN `source` varchar(30) DEFAULT NULL',
+  'SELECT 1');
+PREPARE stmt FROM @add_col;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @col_exists = (SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attendance' AND COLUMN_NAME = 'geoInDistanceMeters');
+SET @add_col = IF(@col_exists = 0,
+  'ALTER TABLE `attendance` ADD COLUMN `geoInDistanceMeters` double DEFAULT NULL',
+  'SELECT 1');
+PREPARE stmt FROM @add_col;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @col_exists = (SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attendance' AND COLUMN_NAME = 'geoInValid');
+SET @add_col = IF(@col_exists = 0,
+  'ALTER TABLE `attendance` ADD COLUMN `geoInValid` tinyint(1) DEFAULT NULL',
+  'SELECT 1');
+PREPARE stmt FROM @add_col;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @col_exists = (SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attendance' AND COLUMN_NAME = 'geoOutDistanceMeters');
+SET @add_col = IF(@col_exists = 0,
+  'ALTER TABLE `attendance` ADD COLUMN `geoOutDistanceMeters` double DEFAULT NULL',
+  'SELECT 1');
+PREPARE stmt FROM @add_col;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @col_exists = (SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attendance' AND COLUMN_NAME = 'geoOutValid');
+SET @add_col = IF(@col_exists = 0,
+  'ALTER TABLE `attendance` ADD COLUMN `geoOutValid` tinyint(1) DEFAULT NULL',
+  'SELECT 1');
+PREPARE stmt FROM @add_col;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @col_exists = (SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attendance' AND COLUMN_NAME = 'earlyDepartureRequested');
+SET @add_col = IF(@col_exists = 0,
+  'ALTER TABLE `attendance` ADD COLUMN `earlyDepartureRequested` tinyint(1) DEFAULT 0',
+  'SELECT 1');
+PREPARE stmt FROM @add_col;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @col_exists = (SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attendance' AND COLUMN_NAME = 'earlyDepartureReason');
+SET @add_col = IF(@col_exists = 0,
+  'ALTER TABLE `attendance` ADD COLUMN `earlyDepartureReason` text DEFAULT NULL',
+  'SELECT 1');
+PREPARE stmt FROM @add_col;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @idx_exists = (SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attendance' AND INDEX_NAME = 'ix_attendance_isAutoClosed');
+SET @add_idx = IF(@idx_exists = 0,
+  'CREATE INDEX `ix_attendance_isAutoClosed` ON `attendance` (`isAutoClosed`)',
+  'SELECT 1');
+PREPARE stmt FROM @add_idx;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @idx_exists = (SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attendance' AND INDEX_NAME = 'ix_attendance_source');
+SET @add_idx = IF(@idx_exists = 0,
+  'CREATE INDEX `ix_attendance_source` ON `attendance` (`source`)',
+  'SELECT 1');
+PREPARE stmt FROM @add_idx;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
