@@ -38,7 +38,7 @@ jobs:
       MYSQL_PASSWORD: rootpass
       MYSQL_DATABASE: hrms-ci
       SESSION_BACKEND: mysql
-      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      NEXT_PUBLIC_SITE_URL: http://localhost:3010
       # E2E hook: welcome emails advertise this fixed password so the suite
       # can complete the invite lifecycle (no inbox in CI). CI-only.
       E2E_TEST_PASSWORD: E2e-Temp-9931
@@ -77,7 +77,7 @@ jobs:
         run: |
           nohup npm run start > server.log 2>&1 &
           for i in $(seq 1 60); do
-            code=$(curl -s -o /dev/null -w "%{http_code}" -m 10 http://localhost:3000/api/health || echo "000")
+            code=$(curl -s -o /dev/null -w "%{http_code}" -m 10 http://localhost:3010/api/health || echo "000")
             if [ "$code" = "200" ]; then
               echo "Production server is up and MySQL reachable (health -> 200)"
               exit 0
