@@ -76,7 +76,14 @@ export async function auth(): Promise<Session> {
     // only checked at login, so disabled users kept access for the full
     // session lifetime. pending_verification users DO get a session; the
     // middleware and onboarding gates fence them.
-    if (user.status === "disabled" || user.status === "inactive") {
+    // F4 (extended): same fail-closed rule now covers loginStatus — the
+    // "disable login" flag must gate live sessions too, not just the login
+    // form (mirrors signInWithMongo's check exactly).
+    if (
+      user.status === "disabled" ||
+      user.status === "inactive" ||
+      user.loginStatus === "disabled"
+    ) {
       return { user: null };
     }
 
