@@ -15,11 +15,13 @@ const path = require("path");
 const mysql = require(path.join(__dirname, "..", "node_modules", "mysql2", "promise"));
 const bcrypt = require(path.join(__dirname, "..", "node_modules", "bcryptjs"));
 
-// Load .env.local without printing any values.
+// Load .env.local without printing any values (file is optional — CI passes env directly).
 const envPath = path.join(__dirname, "..", ".env.local");
-for (const line of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
-  const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-  if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
+if (fs.existsSync(envPath)) {
+  for (const line of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
+  }
 }
 
 const DEMO_USERS = [
