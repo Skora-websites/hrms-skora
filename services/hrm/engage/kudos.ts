@@ -1,5 +1,5 @@
 import "server-only";
-import { kudosService, kudosLikesService } from "@/lib/hrm/firestore";
+import { kudosService, kudosLikesService, hrmUsersService } from "@/lib/hrm/firestore";
 import { getMySQLPool } from "@/lib/db/mysql";
 import type { Kudos, KudosLike } from "@/types";
 
@@ -121,6 +121,18 @@ export async function sendKudos(
 ): Promise<Kudos> {
   if (data.senderId === data.receiverId) {
     throw new Error("You cannot send kudos to yourself! Recognize a team member instead.");
+  }
+
+  // The receiver must be a real, active user of the same tenant — without
+  // this check an invalid receiverId would silently create an orphaned
+  // kudos row that pollutes the feed and leaderboard.
+  const receiver = await hrmUsersService.findByIdInTenant(tenantId, data.receiverId);
+  if (!receiver) {
+    throw new Error("Receiver not found in your organization");
+  }
+  const receiverStatus = (receiver as { status?: string }).status;
+  if (receiverStatus && receiverStatus !== "active") {
+    throw new Error("Receiver is not an active employee");
   }
 
   const numPoints = Number(data.points || 10);
