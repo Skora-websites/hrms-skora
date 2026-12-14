@@ -50,7 +50,7 @@ describe("SQL overlap guards", () => {
   it("finds an overlapping active leave, ignores rejected/cancelled and non-overlapping", { timeout: 30000 }, async () => {
     const user = "u-overlap-" + RUN;
     await seedLeave("lr-pending-" + RUN, user, "pending", "2026-06-02", "2026-06-04");
-    await seedLeave("lr-rejected-" + RUN, user, "rejected", "2026-06-02", "2026-06-04");
+    await seedLeave("lr-rej-" + RUN, user, "rejected", "2026-06-02", "2026-06-04");
     await seedLeave("lr-far-" + RUN, user, "approved", "2026-07-01", "2026-07-05");
 
     const { findOverlappingActiveLeave } = await import("@/lib/data");
