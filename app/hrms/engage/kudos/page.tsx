@@ -75,6 +75,10 @@ const BADGES = [
 
 const CORE_VALUES = ["#Teamwork", "#Excellence", "#Innovation", "#CustomerFirst", "#Integrity"];
 
+// People leaders and HR/admin staff can send kudos; employees can view
+// and like only. Mirrors the server-side gate in the kudos API route.
+const KUDOS_SENDER_ROLES = ["manager", "hr_admin", "super_admin"];
+
 export default function KudosWallPage() {
   const { user } = useAuth();
   const [feed, setFeed] = useState<Kudos[]>([]);
@@ -225,13 +229,15 @@ export default function KudosWallPage() {
           title="Peer Kudos & Recognition Wall"
           subtitle="Celebrate team achievements, reward colleagues with monthly point allowances, and elevate company core values"
           action={
-            <Button
-              onClick={() => setModalOpen(true)}
-              disabled={allowance.remainingPoints <= 0}
-              className="gap-2 shadow-xs"
-            >
-              <Sparkles className="h-4 w-4" /> Give Kudos
-            </Button>
+            KUDOS_SENDER_ROLES.includes((user?.role as string) || "") ? (
+              <Button
+                onClick={() => setModalOpen(true)}
+                disabled={allowance.remainingPoints <= 0}
+                className="gap-2 shadow-xs"
+              >
+                <Sparkles className="h-4 w-4" /> Give Kudos
+              </Button>
+            ) : undefined
           }
         />
 

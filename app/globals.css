@@ -132,9 +132,48 @@
   * {
     -webkit-tap-highlight-color: transparent;
   }
-  
+
+  /* ── Touch-friendly input handling (prevent iOS zoom on focus) ── */
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
   button, a {
     touch-action: manipulation;
+  }
+
+  /* ── Native-app feel: no tap flash ── */
+  html,
+  body {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* ── Scroll-jank killer: disable ALL backdrop-filter on mobile ──
+     In-page sticky bars (bg-background/90 backdrop-blur-md) re-blur
+     the content beneath them on every scroll frame; on mid-range
+     phones this dominates frame time. Solid backgrounds render the
+     same layout at a fraction of the cost. Revisit only with
+     measured headroom. */
+  [class*="backdrop-blur"] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+/* ── Suppress native browser pull-to-refresh on touch-primary devices ──
+   Chrome Android keys PTR off the ROOT scroller; the viewport inherits
+   overscroll-behavior from html (Chrome >= 140) and historically from
+   body, so the rule sits on both. Scoped by input capability, not
+   viewport width: covers phones, tablets and landscape phones in both
+   browser-tab and installed standalone modes. Must stay plain CSS in
+   this file — a styled-jsx delivery path without a StyleRegistry is
+   what let the gesture through before (see c75d98d). */
+@media (pointer: coarse) {
+  html,
+  body {
+    overscroll-behavior-y: none;
   }
 }
 

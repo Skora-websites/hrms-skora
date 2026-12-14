@@ -2,42 +2,11 @@
 
 import { useEffect, useState } from "react";
 
-// ── Mobile-specific CSS adjustments ────────────────────────
-export function MobileStyles() {
-  return (
-    <style jsx global>{`
-      /* ── Touch-friendly input handling on mobile (prevent iOS zoom on focus) ── */
-      @media (max-width: 768px) {
-        input,
-        textarea,
-        select {
-          font-size: 16px !important;
-        }
-
-        /* ── Native-app feel: no tap flash, no browser pull-to-refresh ──
-           Chrome Android keys PTR off the ROOT scroller, so the rule must
-           sit on html (body alone is not enough); 'none' fully disables
-           the refresh gesture during scroll. */
-        html,
-        body {
-          -webkit-tap-highlight-color: transparent;
-          overscroll-behavior-y: none;
-        }
-
-        /* ── Scroll-jank killer: disable ALL backdrop-filter on mobile ──
-           In-page sticky bars (bg-background/90 backdrop-blur-md) re-blur
-           the content beneath them on every scroll frame; on mid-range
-           phones this dominates frame time. Solid backgrounds render the
-           same layout at a fraction of the cost. Revisit only with
-           measured headroom. */
-        [class*="backdrop-blur"] {
-          backdrop-filter: none !important;
-          -webkit-backdrop-filter: none !important;
-        }
-      }
-    `}</style>
-  );
-}
+/* Mobile-specific CSS adjustments moved to app/globals.css (plain CSS).
+   The styled-jsx delivery required a StyleRegistry that this App Router
+   project never configured, so its rules — including the pull-to-refresh
+   suppression — could not be relied on (see
+   openspec/changes/fix-pull-to-refresh-pwa). */
 
 // ── Mobile detection hook ──────────────────────────────────
 export function useIsMobile() {

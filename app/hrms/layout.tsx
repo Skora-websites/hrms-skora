@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Providers } from "@/components/providers/theme-provider";
 import { AuthProvider } from "@/components/providers/auth-provider";
-import { MobileStyles } from "@/components/mobile/mobile-layout";
 import { Toaster } from "@/components/ui/toast";
 import { PWAProvider } from "@/components/mobile/pwa-provider";
 import "./globals.css";
@@ -107,7 +106,6 @@ export default function HrmsLayout({
       <div data-hrms-root className="min-h-screen bg-background font-sans antialiased text-foreground">
         <Providers>
           <AuthProvider>
-            <MobileStyles />
             <PWAProvider />
             {children}
             <Toaster />

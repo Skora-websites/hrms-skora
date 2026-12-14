@@ -2,9 +2,55 @@
 // Skora HRMS — Service Worker (PWA)
 // ══════════════════════════════════════════════════════════════
 
-const CACHE_NAME = "skora-hrms-v4";
-const STATIC_CACHE = "skora-hrms-static-v4";
-const DYNAMIC_CACHE = "skora-hrms-dynamic-v4";
+const CACHE_NAME = "skora-hrms-v5";
+const STATIC_CACHE = "skora-hrms-static-v5";
+const DYNAMIC_CACHE = "skora-hrms-dynamic-v5";
+
+// ── Automated cache hygiene ──────────────────────────────────
+// Without limits the dynamic cache grows unbounded and serves stale
+// fallbacks forever. Entries older than the TTL are expired and the
+// cache is capped; trimming runs when a new SW activates and at most
+// once per hour while the worker handles fetches.
+const DYNAMIC_CACHE_MAX_ENTRIES = 100;
+const DYNAMIC_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const TRIM_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
+
+let lastTrimAt = 0; // per-worker-lifecycle; resets when the SW restarts
+
+async function trimDynamicCache() {
+  const cache = await caches.open(DYNAMIC_CACHE);
+
+  // 1. Expire entries older than the TTL (origin Date header).
+  const keys = await cache.keys();
+  const now = Date.now();
+  await Promise.all(
+    keys.map(async (request) => {
+      const response = await cache.match(request);
+      if (!response) return;
+      const dateHeader = response.headers.get("date");
+      if (!dateHeader) return; // undated entries are kept
+      const age = now - new Date(dateHeader).getTime();
+      if (Number.isFinite(age) && age > DYNAMIC_CACHE_TTL_MS) {
+        await cache.delete(request);
+      }
+    })
+  );
+
+  // 2. Cap the entry count. cache.keys() returns insertion order, so the
+  //    first keys are the oldest entries.
+  const remaining = await cache.keys();
+  if (remaining.length > DYNAMIC_CACHE_MAX_ENTRIES) {
+    const excess = remaining.slice(0, remaining.length - DYNAMIC_CACHE_MAX_ENTRIES);
+    await Promise.all(excess.map((request) => cache.delete(request)));
+  }
+}
+
+function maybeTrimDynamicCache() {
+  const now = Date.now();
+  if (now - lastTrimAt < TRIM_INTERVAL_MS) return;
+  lastTrimAt = now;
+  trimDynamicCache().catch(() => {});
+}
 
 // Assets to pre-cache (app shell)
 const PRE_CACHE_URLS = [
@@ -37,7 +83,7 @@ self.addEventListener("activate", (event) => {
             console.log("[SW] Deleting old cache:", name);
             return caches.delete(name);
           })
-      );
+      ).then(() => trimDynamicCache());
     })
   );
   self.clients.claim();
@@ -68,6 +114,9 @@ self.addEventListener("fetch", (event) => {
 
   // Skip admin routes (different auth)
   if (url.pathname.startsWith("/admin")) return;
+
+  // Automated cache clearing (throttled, non-blocking)
+  maybeTrimDynamicCache();
 
   // Strategy: Network-first for HTML pages, stale-while-revalidate for assets.
   if (request.headers.get("accept")?.includes("text/html")) {

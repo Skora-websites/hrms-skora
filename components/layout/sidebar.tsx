@@ -159,6 +159,20 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     item.title.toLowerCase().includes(navSearch.trim().toLowerCase())
   );
 
+  // Active item: the nav entry whose href is the LONGEST match for the
+  // current path. A section hub (e.g. "My Hub" → /hrms/employee) must not
+  // stay lit on its children (e.g. /hrms/employee/leaves), which have
+  // their own menu entries; hubs only stay active on unlisted sub-pages.
+  const activeHref = (() => {
+    let best = "";
+    for (const item of visibleNavItems) {
+      if (pathname === item.href || pathname.startsWith(item.href + "/")) {
+        if (item.href.length > best.length) best = item.href;
+      }
+    }
+    return best;
+  })();
+
   // Group visible items by their group field, preserving order
   const groupedItems: { group: NavGroup; items: NavItem[] }[] = [];
   const seenGroups = new Set<NavGroup>();
@@ -183,8 +197,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   // ── Render a single nav link ──────────────────────────────────
   const renderNavLink = (item: NavItem) => {
     const Icon = iconMap[item.icon];
-    const isActive =
-      pathname === item.href || pathname.startsWith(item.href + "/");
+    const isActive = item.href === activeHref;
 
     const linkContent = (
       <Link

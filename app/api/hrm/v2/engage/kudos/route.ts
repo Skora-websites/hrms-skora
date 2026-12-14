@@ -7,7 +7,7 @@ import {
   toggleKudosLike,
 } from "@/services/hrm/engage/kudos";
 import { requireAuth, isErrorResponse } from "@/lib/api-auth";
-import { withErrorHandler, badRequest } from "@/lib/api-handler";
+import { withErrorHandler, badRequest, forbidden } from "@/lib/api-handler";
 import { hrmUsersService } from "@/lib/hrm/firestore";
 
 // ── GET ─────────────────────────────────────────────────
@@ -84,7 +84,14 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     return NextResponse.json({ success: true, data: result });
   }
 
-  // Send Kudos
+  // Send Kudos — restricted to people leaders and HR/admin staff.
+  // Employees (executives) can view the wall and like entries but cannot
+  // send kudos; the UI hides the button too, this is the enforcement.
+  const KUDOS_SENDER_ROLES = ["manager", "hr_admin", "super_admin"];
+  if (!KUDOS_SENDER_ROLES.includes(auth.role)) {
+    return forbidden("Only managers and HR administrators can give kudos");
+  }
+
   if (!receiverId) return badRequest("receiverId is required");
   if (!message || !message.trim()) return badRequest("A recognition message is required");
 
