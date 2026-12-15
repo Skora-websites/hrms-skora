@@ -90,3 +90,4 @@ next-env.d.ts
 
 # Large local archives
 *.zip
+shots/
