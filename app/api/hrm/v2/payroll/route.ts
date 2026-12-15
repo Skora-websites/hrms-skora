@@ -22,6 +22,7 @@ import {
 } from "@/services/hrm/payroll";
 import { requireAuth, requireAdmin, requireHrLevel, isErrorResponse } from "@/lib/api-auth";
 import { ObjectId } from "@/lib/db/mysql";
+import ExcelJS from "exceljs";
 
 /** Managers may only read their direct reports' payroll data. Same
  *  resolution rule as leaves/employees/documents: reportingManager stores
@@ -99,6 +100,83 @@ export async function GET(request: NextRequest) {
       }
       const runs = await getPayrollRuns(tenantId, payGroupId || undefined);
       return NextResponse.json({ data: runs });
+    }
+
+    if (type === "export-xlsx") {
+      if (!id) {
+        return NextResponse.json({ error: "Payroll run id required" }, { status: 400 });
+      }
+      if (!HR_LEVEL_ROLES.has(auth.role)) {
+        return NextResponse.json({ error: "Forbidden: HR-level access required" }, { status: 403 });
+      }
+      const run = await getPayrollRunById(id);
+      if (!run) {
+        return NextResponse.json({ error: "Payroll run not found" }, { status: 404 });
+      }
+      // The service's PayrollTransaction type omits the denormalized
+      // display fields the rows actually carry — read them loosely here.
+      const transactions = (await getPayrollTransactions(id)) as any[];
+
+      const wb = new ExcelJS.Workbook();
+      wb.creator = "SKORA HRMS";
+      const ws = wb.addWorksheet("Payroll Run", {
+        views: [{ state: "frozen", ySplit: 1 }],
+      });
+      ws.columns = [
+        { header: "Employee Name", key: "userName", width: 24 },
+        { header: "Email", key: "userEmail", width: 30 },
+        { header: "Employee Code", key: "employeeCode", width: 16 },
+        { header: "Department", key: "department", width: 18 },
+        { header: "Designation", key: "designation", width: 20 },
+        { header: "Period Start", key: "periodStart", width: 14 },
+        { header: "Period End", key: "periodEnd", width: 14 },
+        { header: "Gross Pay (INR)", key: "grossPay", width: 16, style: { numFmt: '"₹"#,##0.00' } },
+        { header: "Deductions (INR)", key: "totalDeductions", width: 16, style: { numFmt: '"₹"#,##0.00' } },
+        { header: "Net Pay (INR)", key: "netPay", width: 16, style: { numFmt: '"₹"#,##0.00' } },
+        { header: "Status", key: "status", width: 12 },
+      ];
+      for (const t of transactions) {
+        ws.addRow({
+          userName: t.userName || "Employee",
+          userEmail: t.userEmail || "",
+          employeeCode: t.employeeCode || "",
+          department: t.department || "General",
+          designation: t.designation || "Staff",
+          periodStart: t.periodStart || run.periodStart || "",
+          periodEnd: t.periodEnd || run.periodEnd || "",
+          grossPay: Number(t.grossPay || 0),
+          totalDeductions: Number(t.totalDeductions || 0),
+          netPay: Number(t.netPay || 0),
+          status: t.status || "Paid",
+        });
+      }
+      // Style the header after all rows are added (ExcelJS applies header
+      // row styling only via this manual pass).
+      const header = ws.getRow(1);
+      header.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF4F46E5" } };
+      header.alignment = { vertical: "middle" };
+      header.height = 22;
+      // Totals row so the run's bottom line is visible at a glance.
+      if (transactions.length > 0) {
+        const totalRow = ws.addRow({
+          userName: "TOTAL",
+          grossPay: transactions.reduce((s: number, t: any) => s + Number(t.grossPay || 0), 0),
+          totalDeductions: transactions.reduce((s: number, t: any) => s + Number(t.totalDeductions || 0), 0),
+          netPay: transactions.reduce((s: number, t: any) => s + Number(t.netPay || 0), 0),
+        });
+        totalRow.font = { bold: true };
+      }
+
+      const period = run.periodStart ? String(run.periodStart).slice(0, 7) : "period";
+      const buffer = await wb.xlsx.writeBuffer();
+      return new NextResponse(buffer as ArrayBuffer, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="payroll-run-${period}.xlsx"`,
+        },
+      });
     }
 
     if (type === "transactions") {

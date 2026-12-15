@@ -502,7 +502,10 @@ export async function getPayrollTransactions(
   payrollRunId: string
 ): Promise<PayrollTransaction[]> {
   return payrollTransactionsService.findMany({
-    where: [{ field: "payrollRunId", op: "==", value: payrollRunId }],
+    // The run reference lives in the runId COLUMN (payload has no
+    // payrollRunId) - filtering on payrollRunId matched nothing, so the
+    // per-run transactions view and exports were silently empty.
+    where: [{ field: "runId", op: "==", value: payrollRunId }],
   });
 }
 

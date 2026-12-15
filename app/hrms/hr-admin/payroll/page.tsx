@@ -308,75 +308,27 @@ export default function HrAdminPayrollPage() {
   const handleExport = async (run: PayrollRun) => {
     setExportingRunId(run.id);
     try {
-      // Fetch itemized transactions for this run
-      const res = await fetch(`/api/hrm/v2/payroll?type=transactions&id=${run.id}`);
-      let transactions: PayrollTransaction[] = [];
-      if (res.ok) {
-        const json = await res.json();
-        transactions = Array.isArray(json.data) ? json.data : [];
+      // Server-side styled XLSX (exceljs): frozen styled header, ₹ number
+      // formats and a totals row — far more useful to HR than raw CSV.
+      const res = await fetch(`/api/hrm/v2/payroll?type=export-xlsx&id=${run.id}`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error || `Export failed (${res.status})`);
       }
-
-      const headers = [
-        "Employee Name",
-        "Email",
-        "Employee Code",
-        "Department",
-        "Designation",
-        "Period Start",
-        "Period End",
-        "Gross Pay (INR)",
-        "Deductions (INR)",
-        "Net Pay (INR)",
-        "Status",
-      ];
-
-      let csvContent = "";
-      if (transactions.length > 0) {
-        const rows = transactions.map((t) => [
-          `"${t.userName || "Employee"}"`,
-          `"${t.userEmail || ""}"`,
-          `"${t.employeeCode || ""}"`,
-          `"${t.department || "General"}"`,
-          `"${t.designation || "Staff"}"`,
-          `"${run.periodStart ? new Date(run.periodStart).toLocaleDateString() : ""}"`,
-          `"${run.periodEnd ? new Date(run.periodEnd).toLocaleDateString() : ""}"`,
-          t.grossPay || 0,
-          t.totalDeductions || 0,
-          t.netPay || 0,
-          `"${t.status || "Paid"}"`,
-        ].join(","));
-
-        csvContent = [headers.join(","), ...rows].join("\n");
-      } else {
-        // Fallback to summary row
-        const row = [
-          "All Employees",
-          "N/A",
-          "N/A",
-          "All Departments",
-          "All Staff",
-          `"${run.periodStart ? new Date(run.periodStart).toLocaleDateString() : ""}"`,
-          `"${run.periodEnd ? new Date(run.periodEnd).toLocaleDateString() : ""}"`,
-          run.totalGross || 0,
-          run.totalDeductions || 0,
-          run.totalNet || 0,
-          `"${run.status}"`,
-        ].join(",");
-        csvContent = [headers.join(","), row].join("\n");
-      }
-
-      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `payroll-run-${run.id}-${run.periodStart ? run.periodStart.slice(0, 7) : "period"}.csv`;
+      // periodStart can arrive as a Date over the wire — String() before
+      // .slice or the whole export dies with a TypeError after the fetch.
+      a.download = `payroll-run-${run.periodStart ? String(run.periodStart).slice(0, 7) : "period"}.xlsx`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       showToast("Payroll report downloaded successfully!");
-    } catch {
-      showToast("Failed to generate payroll export", "error");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Failed to generate payroll export", "error");
     }
     setExportingRunId(null);
   };
@@ -626,6 +578,8 @@ export default function HrAdminPayrollPage() {
                           size="sm"
                           variant="outline"
                           disabled={exportingRunId === run.id}
+                          aria-label={`Export payroll run ${run.id} as Excel`}
+                          title="Export as Excel (.xlsx)"
                           onClick={() => handleExport(run)}
                           className="h-7 px-2.5 text-xs font-bold text-primary border-primary/30 hover:bg-primary/10 gap-1"
                         >

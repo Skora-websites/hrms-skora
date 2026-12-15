@@ -390,6 +390,30 @@ async function ensureTableExists(tableName: string): Promise<Set<string>> {
 
 // ── Document <-> Row Serialization ───────────────────────────────────────────
 
+/**
+ * Recursively unwrap legacy MongoDB extended-JSON shells that survived the
+ * Mongo→MySQL migration: { $date: "..." } → the date value, { $oid: "..." }
+ * → the id string. Without this, migrated date fields surface as opaque
+ * objects and break anything that formats them (exports, UI dates).
+ */
+function unwrapExtendedJson(value: any): any {
+  if (Array.isArray(value)) return value.map(unwrapExtendedJson);
+  if (value && typeof value === "object") {
+    const keys = Object.keys(value);
+    if (keys.length === 1 && keys[0] === "$date") {
+      const v = value.$date;
+      return typeof v === "string" ? v : v;
+    }
+    if (keys.length === 1 && keys[0] === "$oid" && typeof value.$oid === "string") {
+      return value.$oid;
+    }
+    const out: any = {};
+    for (const k of keys) out[k] = unwrapExtendedJson(value[k]);
+    return out;
+  }
+  return value;
+}
+
 function rowToDoc<T = any>(row: any): T | null {
   if (!row) return null;
   let payload: any = row.payload;
@@ -406,7 +430,7 @@ function rowToDoc<T = any>(row: any): T | null {
   const id = row.legacyId || (row.id ? String(row.id) : undefined);
   const doc: any = {
     ...row,
-    ...payload,
+    ...unwrapExtendedJson(payload),
   };
   delete doc.payload;
 
