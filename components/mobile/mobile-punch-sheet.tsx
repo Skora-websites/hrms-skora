@@ -298,9 +298,12 @@ export function MobilePunchSheet({
 
   // One-tap punch: opening the sheet (Punch FAB) fetches the record and the
   // location in parallel and punches in automatically when the user is not
-  // already punched in — no second tap on "Punch In Now". The location wait
-  // is capped so a slow GPS never delays the punch; the server evaluates and
-  // records whatever evidence is available.
+  // already punched in — no second tap on "Punch In Now". We wait for the
+  // location attempt to fully settle (the first-ever use shows Chrome's
+  // permission prompt here, which can take as long as the user needs; the
+  // attempt itself times out at 10s) — punching without evidence would only
+  // bounce off the server's location-evidence requirement, so there is no
+  // point capping this wait.
   useEffect(() => {
     if (!open) {
       autoPunchDoneRef.current = false;
@@ -312,7 +315,7 @@ export function MobilePunchSheet({
       const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
       const [rec] = await Promise.all([
         fetchTodayAttendance(),
-        Promise.race([checkLocation(), wait(5000)]),
+        checkLocation(),
       ]);
       if (cancelled || autoPunchDoneRef.current) return;
       // No record yet (first punch of the day) OR record without a punch-in
