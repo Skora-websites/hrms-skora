@@ -14,6 +14,25 @@ const DEFAULT_THRESHOLD = 70;
 const SHOW_AT = 14;
 
 /**
+ * Gestures that begin inside an independently scrollable region (a modal
+ * list, a drawer, a horizontal carousel with its own overflow) must never
+ * count as a page pull — native pull-to-refresh behaves the same way. Walk
+ * up from the touched element and stop at the first ancestor that scrolls
+ * its own content.
+ */
+function isInsideNestedScrollArea(target: EventTarget | null): boolean {
+  let el = target instanceof HTMLElement ? target : null;
+  while (el && el !== document.body) {
+    const cs = window.getComputedStyle(el);
+    if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) {
+      return true;
+    }
+    el = el.parentElement;
+  }
+  return false;
+}
+
+/**
  * A lightweight pull-to-refresh wrapper for mobile pages.
  *
  * Native-like semantics so ordinary touch interactions cannot trigger it:
@@ -42,6 +61,7 @@ export function PullToRefresh({
       if (!enabled || isRefreshing) return;
       // Only start if at top of page/scroll
       if (window.scrollY > 5) return;
+      if (isInsideNestedScrollArea(e.target)) return;
       startY.current = e.touches[0].clientY;
       startX.current = e.touches[0].clientX;
       pull.current = 0;

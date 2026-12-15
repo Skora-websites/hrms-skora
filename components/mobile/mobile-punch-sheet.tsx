@@ -319,8 +319,15 @@ export function MobilePunchSheet({
       ]);
       if (cancelled || autoPunchDoneRef.current) return;
       // No record yet (first punch of the day) OR record without a punch-in
-      // → punchable. Punch-out always stays an explicit action.
-      if (userId && !rec?.punchInTime && !rec?.punchOutTime) {
+      // → punchable. Punch-out always stays an explicit action. While
+      // offline the punch would only produce a network error, so leave the
+      // sheet in its normal state instead.
+      if (
+        userId &&
+        navigator.onLine !== false &&
+        !rec?.punchInTime &&
+        !rec?.punchOutTime
+      ) {
         autoPunchDoneRef.current = true;
         triggerHaptic([20, 40, 20]);
         await runPunchIn();

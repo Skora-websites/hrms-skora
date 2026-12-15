@@ -92,6 +92,10 @@ export async function POST(request: NextRequest) {
         const lateAfter = typeof settings.officeRules.lateAfter === "number"
           ? settings.officeRules.lateAfter
           : 10.5;
+        const halfDayAfter =
+          typeof (settings.officeRules as { halfDayAfter?: number }).halfDayAfter === "number"
+            ? (settings.officeRules as { halfDayAfter?: number }).halfDayAfter
+            : 14.5;
 
         const todaysRows = await db.collection("attendance").find({ date: dateStr }).toArray();
         let updated = 0;
@@ -110,7 +114,7 @@ export async function POST(request: NextRequest) {
             }
           } else if (punchIn) {
             // Work day with a punch-in → re-derive status from the punch time.
-            const newStatus = calculateAttendanceStatus(new Date(punchIn), lateAfter);
+            const newStatus = calculateAttendanceStatus(new Date(punchIn), lateAfter, halfDayAfter);
             if (recStatus && recStatus !== newStatus && recStatus !== "WEEKLY_OFF") {
               await db.collection("attendance").updateOne(
                 { _id: rec._id },
