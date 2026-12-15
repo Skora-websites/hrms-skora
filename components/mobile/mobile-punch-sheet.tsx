@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -140,9 +140,14 @@ export function MobilePunchSheet({
     return () => clearInterval(interval);
   }, []);
 
-  // 2. Fetch today's attendance record
-  const fetchTodayAttendance = useCallback(async () => {
-    if (!userId) return;
+  // Resolved coordinates for the punch actions (state mirrors it for the UI)
+  const geoRef = useRef<{ latitude: number; longitude: number; accuracy: number } | null>(null);
+  const autoPunchDoneRef = useRef(false);
+
+  // 2. Fetch today's attendance record (resolves with the record so the
+  //    one-tap auto-punch can inspect it)
+  const fetchTodayAttendance = useCallback(async (): Promise<any | null> => {
+    if (!userId) return null;
     setLoading(true);
     setError(null);
     try {
@@ -160,22 +165,16 @@ export function MobilePunchSheet({
           const punchInMs = new Date(todayRec.punchInTime).getTime();
           setElapsedSeconds(Math.max(0, Math.floor((Date.now() - punchInMs) / 1000)));
         }
+        return todayRec;
       }
+      return null;
     } catch {
       // Ignore initial silent fail
+      return null;
     } finally {
       setLoading(false);
     }
   }, [userId]);
-
-  useEffect(() => {
-    if (open) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      fetchTodayAttendance();
-      // eslint-disable-next-line react-hooks/immutability
-      checkLocation();
-    }
-  }, [open, fetchTodayAttendance]);
 
   // Elapsed timer when active
   useEffect(() => {
@@ -187,39 +186,50 @@ export function MobilePunchSheet({
     return () => clearInterval(interval);
   }, [record]);
 
-  // Check Geolocation
-  const checkLocation = () => {
+  // Check Geolocation — returns a promise that settles when the position
+  // attempt finishes (success OR failure); stores coordinates in geoRef so
+  // punch actions always read the freshest evidence.
+  const checkLocation = (): Promise<void> => {
     if (typeof window === "undefined" || !("geolocation" in navigator)) {
       setGeoStatus({ error: "Geolocation not supported" });
-      return;
+      return Promise.resolve();
     }
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const evalResult = evaluateGeofencePunch({
-          userLat: pos.coords.latitude,
-          userLng: pos.coords.longitude,
-          accuracyMeters: pos.coords.accuracy,
-          officeLat: DEFAULT_OFFICE_COORDINATES.latitude,
-          officeLng: DEFAULT_OFFICE_COORDINATES.longitude,
-          officeRadius: DEFAULT_OFFICE_COORDINATES.radiusMeters,
-        });
-        setGeoStatus({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          distance: evalResult.distanceMeters,
-          accuracy: Math.round(pos.coords.accuracy),
-          within: evalResult.allowed && evalResult.tier === "on_premise_gps",
-          isDrift: evalResult.tier === "indoor_drift_exception",
-        });
-        setLocating(false);
-      },
-      (err) => {
-        setGeoStatus({ error: err.message || "Location permission denied" });
-        setLocating(false);
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
-    );
+    return new Promise<void>((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const evalResult = evaluateGeofencePunch({
+            userLat: pos.coords.latitude,
+            userLng: pos.coords.longitude,
+            accuracyMeters: pos.coords.accuracy,
+            officeLat: DEFAULT_OFFICE_COORDINATES.latitude,
+            officeLng: DEFAULT_OFFICE_COORDINATES.longitude,
+            officeRadius: DEFAULT_OFFICE_COORDINATES.radiusMeters,
+          });
+          geoRef.current = {
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracy: Math.round(pos.coords.accuracy),
+          };
+          setGeoStatus({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            distance: evalResult.distanceMeters,
+            accuracy: Math.round(pos.coords.accuracy),
+            within: evalResult.allowed && evalResult.tier === "on_premise_gps",
+            isDrift: evalResult.tier === "indoor_drift_exception",
+          });
+          setLocating(false);
+          resolve();
+        },
+        (err) => {
+          setGeoStatus({ error: err.message || "Location permission denied" });
+          setLocating(false);
+          resolve();
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+      );
+    });
   };
 
   // Tactile feedback
@@ -234,13 +244,19 @@ export function MobilePunchSheet({
   const isPunchedIn = Boolean(record?.punchInTime && !record?.punchOutTime);
   const isPunchedOut = Boolean(record?.punchOutTime);
 
-  // Handle Punch In
-  const handlePunchIn = async () => {
+  // Handle Punch In — shared by the button and the one-tap auto-punch
+  const runPunchIn = async () => {
     if (!userId) return;
     setActionPending(true);
     setError(null);
     setSuccess(null);
-    triggerHaptic([20, 40, 20]);
+
+    // If the location attempt hasn't produced evidence yet (slow GPS, or the
+    // auto-punch fired before the fix resolved), try once more — bounded so
+    // the punch is never blocked for long.
+    if (!geoRef.current) {
+      await Promise.race([checkLocation(), new Promise((r) => setTimeout(r, 3500))]);
+    }
 
     try {
       const result = await punchInAction({
@@ -249,11 +265,11 @@ export function MobilePunchSheet({
         userEmail: user?.email || "",
         employeeCode: user?.employeeCode || undefined,
         // Raw coordinate evidence — the server evaluates and decides.
-        currentLocation: geoStatus?.latitude != null && geoStatus?.longitude != null
+        currentLocation: geoRef.current
           ? {
-              latitude: geoStatus.latitude,
-              longitude: geoStatus.longitude,
-              accuracy: geoStatus.accuracy,
+              latitude: geoRef.current.latitude,
+              longitude: geoRef.current.longitude,
+              accuracy: geoRef.current.accuracy,
               isMockLocation: false,
             }
           : undefined,
@@ -274,6 +290,44 @@ export function MobilePunchSheet({
       setActionPending(false);
     }
   };
+
+  const handlePunchIn = async () => {
+    triggerHaptic([20, 40, 20]);
+    await runPunchIn();
+  };
+
+  // One-tap punch: opening the sheet (Punch FAB) fetches the record and the
+  // location in parallel and punches in automatically when the user is not
+  // already punched in — no second tap on "Punch In Now". The location wait
+  // is capped so a slow GPS never delays the punch; the server evaluates and
+  // records whatever evidence is available.
+  useEffect(() => {
+    if (!open) {
+      autoPunchDoneRef.current = false;
+      return;
+    }
+    let cancelled = false;
+    geoRef.current = null; // never reuse coordinates from a previous session
+    (async () => {
+      const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      const [rec] = await Promise.all([
+        fetchTodayAttendance(),
+        Promise.race([checkLocation(), wait(5000)]),
+      ]);
+      if (cancelled || autoPunchDoneRef.current) return;
+      // No record yet (first punch of the day) OR record without a punch-in
+      // → punchable. Punch-out always stays an explicit action.
+      if (userId && !rec?.punchInTime && !rec?.punchOutTime) {
+        autoPunchDoneRef.current = true;
+        triggerHaptic([20, 40, 20]);
+        await runPunchIn();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, fetchTodayAttendance, userId]);
 
   // Handle Punch Out
   const handlePunchOut = async () => {
@@ -299,11 +353,11 @@ export function MobilePunchSheet({
       const result = await punchOutAction(
         userId,
         dateStr,
-        geoStatus?.latitude != null && geoStatus?.longitude != null
+        geoRef.current
           ? {
-              latitude: geoStatus.latitude,
-              longitude: geoStatus.longitude,
-              accuracy: geoStatus.accuracy,
+              latitude: geoRef.current.latitude,
+              longitude: geoRef.current.longitude,
+              accuracy: geoRef.current.accuracy,
               isMockLocation: false,
             }
           : undefined
