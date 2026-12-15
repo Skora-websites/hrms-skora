@@ -471,8 +471,15 @@ export function MobilePunchSheet({
         setRecord((prev: any) => ({ ...prev, auxState: nextState }));
         onRecordUpdated?.();
       }
-    } catch {
-      // Ignore
+    } catch (err) {
+      if (isNetworkError(err)) {
+        // Offline: queue so break/meeting time still lands on the record
+        // (an unrecorded break would silently skew work-minute math), and
+        // reflect the intended state in the UI immediately.
+        queuePunch("aux", { userId, dateStr: todayString(), newState: nextState });
+        setRecord((prev: any) => ({ ...prev, auxState: nextState }));
+      }
+      // Non-network failures stay ignored, as before.
     } finally {
       setAuxPending(false);
     }

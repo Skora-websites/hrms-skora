@@ -1,6 +1,6 @@
 "use client";
 
-import { punchInAction, punchOutAction, submitEarlyDepartureAction } from "@/lib/actions/attendance-actions";
+import { punchInAction, punchOutAction, submitEarlyDepartureAction, updateAUXStateAction } from "@/lib/actions/attendance-actions";
 
 /**
  * Offline punch queue.
@@ -16,7 +16,7 @@ import { punchInAction, punchOutAction, submitEarlyDepartureAction } from "@/lib
 
 const KEY = "hrms-punch-queue";
 
-export type QueuedPunchKind = "punch-in" | "punch-out";
+export type QueuedPunchKind = "punch-in" | "punch-out" | "aux";
 
 export interface QueuedPunch {
   id: string;
@@ -98,12 +98,14 @@ export async function replayQueue(handlers?: ReplayHandlers): Promise<number> {
       const res =
         item.kind === "punch-in"
           ? await punchInAction(payload)
-          : await (async () => {
-              if (payload.earlyReason) {
-                await submitEarlyDepartureAction(payload.userId, payload.dateStr, payload.earlyReason);
-              }
-              return punchOutAction(payload.userId, payload.dateStr, payload.location);
-            })();
+          : item.kind === "aux"
+            ? await updateAUXStateAction(payload.userId, payload.dateStr, payload.newState)
+            : await (async () => {
+                if (payload.earlyReason) {
+                  await submitEarlyDepartureAction(payload.userId, payload.dateStr, payload.earlyReason);
+                }
+                return punchOutAction(payload.userId, payload.dateStr, payload.location);
+              })();
 
       if (res?.success) {
         synced++;
