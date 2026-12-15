@@ -35,6 +35,7 @@ import {
   DEFAULT_OFFICE_COORDINATES,
 } from "@/lib/geofencing";
 import { cn } from "@/lib/utils";
+import { isNetworkError, queuePunch } from "@/lib/punch-offline-queue";
 
 interface MobilePunchSheetProps {
   open: boolean;
@@ -298,22 +299,25 @@ export function MobilePunchSheet({
       await Promise.race([checkLocation(), new Promise((r) => setTimeout(r, 3500))]);
     }
 
+    const punchPayload = {
+      userId,
+      userName: user?.name || "Employee",
+      userEmail: user?.email || "",
+      employeeCode: user?.employeeCode || undefined,
+      // Raw coordinate evidence — the server evaluates and decides.
+      currentLocation: geoRef.current
+        ? {
+            latitude: geoRef.current.latitude,
+            longitude: geoRef.current.longitude,
+            accuracy: geoRef.current.accuracy,
+            isMockLocation: false,
+          }
+        : undefined,
+      source: "offline_sync" as const,
+    };
+
     try {
-      const result = await punchInAction({
-        userId,
-        userName: user?.name || "Employee",
-        userEmail: user?.email || "",
-        employeeCode: user?.employeeCode || undefined,
-        // Raw coordinate evidence — the server evaluates and decides.
-        currentLocation: geoRef.current
-          ? {
-              latitude: geoRef.current.latitude,
-              longitude: geoRef.current.longitude,
-              accuracy: geoRef.current.accuracy,
-              isMockLocation: false,
-            }
-          : undefined,
-      });
+      const result = await punchInAction(punchPayload);
 
       if (!result.success) {
         throw new Error(result.error || "Failed to punch in");
@@ -325,7 +329,16 @@ export function MobilePunchSheet({
       onRecordUpdated?.();
       setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
-      setError(err?.message || "Error punching in. Please retry.");
+      if (isNetworkError(err)) {
+        // Offline: capture the punch (and whatever GPS evidence we have) and
+        // sync automatically when connectivity returns.
+        queuePunch("punch-in", punchPayload);
+        triggerHaptic(30);
+        setSuccess("No connection — punch queued. It syncs automatically when you're back online.");
+        setTimeout(() => setSuccess(null), 5000);
+      } else {
+        setError(err?.message || "Error punching in. Please retry.");
+      }
     } finally {
       setActionPending(false);
     }
@@ -363,12 +376,10 @@ export function MobilePunchSheet({
       ]);
       if (cancelled || autoPunchDoneRef.current) return;
       // No record yet (first punch of the day) OR record without a punch-in
-      // → punchable. Punch-out always stays an explicit action. While
-      // offline the punch would only produce a network error, so leave the
-      // sheet in its normal state instead.
+      // → punchable. Punch-out always stays an explicit action. Offline the
+      // punch is queued for automatic sync (runPunchIn routes it).
       if (
         userId &&
-        navigator.onLine !== false &&
         !rec?.punchInTime &&
         !rec?.punchOutTime
       ) {
@@ -387,8 +398,8 @@ export function MobilePunchSheet({
   const handlePunchOut = async () => {
     if (!userId) return;
     const hour = istHourNow();
-    // Office shift ends at 19:00 (7:00 PM). If earlier, prompt for early reason
-    if (hour < 19 && !showEarlyPrompt) {
+    // Early punch-out (before the configured office end) asks for a reason
+    if (hour < officeRules.officeEnd && !showEarlyPrompt) {
       setShowEarlyPrompt(true);
       return;
     }
@@ -398,24 +409,28 @@ export function MobilePunchSheet({
     setSuccess(null);
     triggerHaptic([25, 40, 25]);
 
+    const dateStr = todayString();
+    const punchOutPayload = {
+      userId,
+      dateStr,
+      location: geoRef.current
+        ? {
+            latitude: geoRef.current.latitude,
+            longitude: geoRef.current.longitude,
+            accuracy: geoRef.current.accuracy,
+            isMockLocation: false,
+          }
+        : undefined,
+      earlyReason: showEarlyPrompt && earlyReason.trim() ? earlyReason.trim() : undefined,
+      source: "offline_sync" as const,
+    };
+
     try {
-      const dateStr = todayString();
-      if (showEarlyPrompt && earlyReason.trim()) {
-        await submitEarlyDepartureAction(userId, dateStr, earlyReason.trim());
+      if (punchOutPayload.earlyReason) {
+        await submitEarlyDepartureAction(userId, dateStr, punchOutPayload.earlyReason);
       }
 
-      const result = await punchOutAction(
-        userId,
-        dateStr,
-        geoRef.current
-          ? {
-              latitude: geoRef.current.latitude,
-              longitude: geoRef.current.longitude,
-              accuracy: geoRef.current.accuracy,
-              isMockLocation: false,
-            }
-          : undefined
-      );
+      const result = await punchOutAction(userId, dateStr, punchOutPayload.location, punchOutPayload.source);
       if (!result.success) {
         throw new Error(result.error || "Failed to punch out");
       }
@@ -428,7 +443,18 @@ export function MobilePunchSheet({
       onRecordUpdated?.();
       setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
-      setError(err?.message || "Error punching out. Please retry.");
+      if (isNetworkError(err)) {
+        // Offline: queue the punch-out (and any early-departure reason) for
+        // automatic sync when connectivity returns.
+        queuePunch("punch-out", punchOutPayload);
+        triggerHaptic(30);
+        setSuccess("No connection — punch-out queued. It syncs automatically when you're back online.");
+        setShowEarlyPrompt(false);
+        setEarlyReason("");
+        setTimeout(() => setSuccess(null), 5000);
+      } else {
+        setError(err?.message || "Error punching out. Please retry.");
+      }
     } finally {
       setActionPending(false);
     }

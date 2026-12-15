@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { WifiOff, Download, X, Check } from "lucide-react";
+import { getQueuedCount, replayQueue, subscribeQueue } from "@/lib/punch-offline-queue";
+import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -10,6 +12,7 @@ import { Button } from "@/components/ui/button";
  */
 export function PWAProvider() {
   const [isOffline, setIsOffline] = useState(false);
+  const [queuedCount, setQueuedCount] = useState(0);
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isIOS, setIsIOS] = useState(false);
@@ -72,9 +75,37 @@ export function PWAProvider() {
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
 
+    // Offline punch queue: keep the badge count live and replay queued
+    // punches when connectivity returns (also once on mount, in case the
+    // device came back online while the app was closed).
+    setQueuedCount(getQueuedCount());
+    const unsubscribeQueue = subscribeQueue(() => setQueuedCount(getQueuedCount()));
+    const replay = () => {
+      replayQueue({
+        onSynced: (item) => {
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("attendance-updated", { detail: { type: "offline-sync" } }));
+          }
+          toast.success(
+            "Queued punch synced",
+            item.kind === "punch-in" ? "Your punch-in was recorded." : "Your punch-out was recorded."
+          );
+        },
+        onRejected: (item, reason) => {
+          // The server rejected it permanently (geofence/validation) — retrying
+          // can never succeed, so surface it instead of silent-looping.
+          console.warn("[PWA] Queued punch rejected:", reason);
+          toast.error("Queued punch not recorded", reason);
+        },
+      }).finally(() => setQueuedCount(getQueuedCount()));
+    };
+    replay();
+    window.addEventListener("online", replay);
+
     if (typeof window !== "undefined") {
       setIsOffline(!navigator.onLine);
       window.addEventListener("online", handleOnline);
+      window.addEventListener("online", replay);
       window.addEventListener("offline", handleOffline);
     }
 
@@ -106,7 +137,9 @@ export function PWAProvider() {
 
     return () => {
       window.removeEventListener("online", handleOnline);
+      window.removeEventListener("online", replay);
       window.removeEventListener("offline", handleOffline);
+      unsubscribeQueue();
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
     };
   }, []);
@@ -139,7 +172,9 @@ export function PWAProvider() {
           <div className="flex items-center gap-2 max-w-lg mx-auto w-full">
             <WifiOff className="w-4 h-4 shrink-0" />
             <span className="truncate">
-              Offline mode — You are disconnected. Punches need a connection; please retry once you are back online.
+              {queuedCount > 0
+                ? `Offline — ${queuedCount} punch${queuedCount === 1 ? "" : "es"} queued. They sync automatically when you're back online.`
+                : "Offline mode — You are disconnected. Punches will queue and sync when you're back online."}
             </span>
           </div>
         </aside>

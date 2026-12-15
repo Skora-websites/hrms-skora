@@ -74,6 +74,7 @@ export async function punchInAction(data: {
   location?: string;
   workLocation?: string;
   currentLocation?: Record<string, unknown>;
+  source?: string;
 }) {
   try {
     const auth = await requireAuth();
@@ -100,6 +101,7 @@ export async function punchInAction(data: {
       location: data.location,
       workLocation: locationResult.evaluation.tier === "outside_geofence" ? "remote" : "office",
       currentLocation: data.currentLocation,
+      source: data.source,
       geofence: locationResult.geofence,
     });
     if (!record) return { success: false, error: "Failed to save attendance record. Please try again." };
@@ -143,7 +145,8 @@ export async function punchInAction(data: {
 export async function punchOutAction(
   userId: string,
   dateStr: string,
-  location?: PunchLocationEvidence
+  location?: PunchLocationEvidence,
+  source?: string
 ) {
   try {
     const auth = await requireAuth();
@@ -156,6 +159,7 @@ export async function punchOutAction(
 
     const success = await recordPunchOut(auth.userId, dateStr, auth.tenantId, {
       geofence: locationResult.geofence,
+      source,
     });
     if (success) {
       await logAttendanceAudit({
