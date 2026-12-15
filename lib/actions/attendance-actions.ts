@@ -104,6 +104,19 @@ export async function punchInAction(data: {
     });
     if (!record) return { success: false, error: "Failed to save attendance record. Please try again." };
 
+    await logAttendanceAudit({
+      tenantId: auth.tenantId,
+      attendanceId: (record as any)._id ?? (record as any).id ?? null,
+      userId: auth.userId,
+      action: "PUNCH_IN",
+      changedBy: auth.userId,
+      changedByRole: auth.role,
+      newValue: { punchInTime: record.punchInTime, status: record.status, workLocation: record.workLocation },
+      source: "web",
+      ipAddress: await clientRequestIp(),
+      metadata: { geofence: locationResult.geofence },
+    });
+
     try {
       const db = await getDb();
       if (db) {
@@ -145,6 +158,16 @@ export async function punchOutAction(
       geofence: locationResult.geofence,
     });
     if (success) {
+      await logAttendanceAudit({
+        tenantId: auth.tenantId,
+        userId: auth.userId,
+        action: "PUNCH_OUT",
+        changedBy: auth.userId,
+        changedByRole: auth.role,
+        source: "web",
+        ipAddress: await clientRequestIp(),
+        metadata: { geofence: locationResult.geofence },
+      });
       revalidatePath("/hrms/attendance");
       revalidatePath("/hrms/employee");
       revalidatePath("/hrms/manager");
@@ -244,6 +267,16 @@ export async function updateAUXStateAction(userId: string, dateStr: string, newS
     if (userId !== auth.userId) return { success: false, error: "You can only change your own AUX state" };
     const record = await recordAUXChange(auth.userId, dateStr, newState, auth.tenantId);
     if (!record) return { success: false, error: "No attendance record found for today. Please punch in first." };
+    await logAttendanceAudit({
+      tenantId: auth.tenantId,
+      attendanceId: (record as any)._id ?? (record as any).id ?? null,
+      userId: auth.userId,
+      action: "AUX_CHANGE",
+      changedBy: auth.userId,
+      changedByRole: auth.role,
+      newValue: { auxState: newState },
+      source: "web",
+    });
     revalidatePath("/hrms/attendance");
     revalidatePath("/hrms/employee");
     return { success: true, record };

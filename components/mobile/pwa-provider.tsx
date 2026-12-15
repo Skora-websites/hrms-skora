@@ -139,7 +139,7 @@ export function PWAProvider() {
           <div className="flex items-center gap-2 max-w-lg mx-auto w-full">
             <WifiOff className="w-4 h-4 shrink-0" />
             <span className="truncate">
-              Offline mode — You are disconnected. Punches will sync once reconnected.
+              Offline mode — You are disconnected. Punches need a connection; please retry once you are back online.
             </span>
           </div>
         </aside>

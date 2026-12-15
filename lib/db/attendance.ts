@@ -67,18 +67,23 @@ export function istHour(date = new Date()): number {
   return h + m / 60;
 }
 
-// Status thresholds in IST: on/before office lateAfter PRESENT, by 14:30 LATE, else HALF_DAY.
-// lateAfter comes from the CEO's office-rules settings when available (cached 60s);
-// otherwise the historical 10:30 default applies.
-export function calculateAttendanceStatus(punchInDate: Date, lateAfterHours = 10.5): AttendanceStatus {
+// Status thresholds in IST: on/before office lateAfter PRESENT, by halfDayAfter LATE, else HALF_DAY.
+// lateAfter and halfDayAfter come from the CEO's office-rules settings when available (cached
+// 60s); otherwise the historical 10:30 / 14:30 defaults apply.
+export function calculateAttendanceStatus(
+  punchInDate: Date,
+  lateAfterHours = 10.5,
+  halfDayAfterHours = 14.5
+): AttendanceStatus {
   const h = istHour(punchInDate);
   if (h <= lateAfterHours) return "PRESENT";
-  if (h <= 14.5) return "LATE";
+  if (h <= halfDayAfterHours) return "LATE";
   return "HALF_DAY";
 }
 
 export interface OfficeRulesLite {
   lateAfter?: number;
+  halfDayAfter?: number;
   requiredHours?: number;
   breakAllowance?: number;
   meetingCountsAsWork?: boolean;
@@ -108,6 +113,7 @@ export async function getOfficeRules(): Promise<OfficeRulesLite> {
       if (or && typeof or === "object") {
         rules = {
           lateAfter: typeof or.lateAfter === "number" ? or.lateAfter : undefined,
+          halfDayAfter: typeof or.halfDayAfter === "number" ? or.halfDayAfter : undefined,
           requiredHours: typeof or.requiredHours === "number" ? or.requiredHours : undefined,
           breakAllowance: typeof or.breakAllowance === "number" ? or.breakAllowance : undefined,
           meetingCountsAsWork: typeof or.meetingCountsAsWork === "boolean" ? or.meetingCountsAsWork : undefined,
@@ -209,9 +215,9 @@ export async function recordPunchIn(data: {
   const nowISO = now.toISOString();
   const todayStr = attendanceDateKey(now);
   const rules = await getOfficeRules();
-  const rawStatus = data.status || calculateAttendanceStatus(now, rules.lateAfter ?? 10.5);
+  const rawStatus = data.status || calculateAttendanceStatus(now, rules.lateAfter ?? 10.5, rules.halfDayAfter ?? 14.5);
   // "WFH" was never part of AttendanceStatus; GPS-free punches are time-only.
-  const status = (rawStatus === "WFH" || rawStatus === "HALF_DAY" ? rawStatus === "WFH" ? "PRESENT" : rawStatus : rawStatus) as AttendanceStatus;
+  const status = (rawStatus === "WFH" ? "PRESENT" : rawStatus) as AttendanceStatus;
 
   const existing = await db.collection("attendance").findOne(userDateQuery(data.userId, todayStr, data.tenantId));
   if (existing) {
@@ -269,8 +275,19 @@ export async function recordPunchIn(data: {
     ...(data.geofence ? { geofenceIn: data.geofence } : {}),
     createdAt: now,
   };
-  const res = await db.collection("attendance").insertOne(doc);
-  return { ...doc, _id: res.insertedId.toString(), createdAt: now.toISOString() } as AttendanceRecord;
+  // Concurrent punches (double-tap, auto-punch + retry) can both pass the
+  // findOne check above; the unique (tenantId, userId, date) index turns the
+  // loser into ER_DUP_ENTRY — re-read the winner instead of erroring.
+  try {
+    const res = await db.collection("attendance").insertOne(doc);
+    return { ...doc, _id: res.insertedId.toString(), createdAt: now.toISOString() } as AttendanceRecord;
+  } catch (err: any) {
+    if (err?.code === "ER_DUP_ENTRY" || err?.errno === 1062) {
+      const winner = await db.collection("attendance").findOne(userDateQuery(data.userId, todayStr, data.tenantId));
+      return winner ? withAuxFields(winner as unknown as Record<string, unknown>) : null;
+    }
+    throw err;
+  }
 }
 
 /**
