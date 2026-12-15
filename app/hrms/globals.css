@@ -467,6 +467,13 @@
     -webkit-overflow-scrolling: touch;
   }
   body {
-    overflow-x: hidden;
+    /* clip, not hidden: `hidden` turns body into a (non-scrollable) scroll
+       container, and Chrome >= ~154 applies overscroll-behavior to all scroll
+       containers — so the root's `overscroll-behavior-y: none` on body then
+       contained touch gestures at body and the page could not scroll by touch
+       at all (window.scrollY stuck at 0, which also made every downward drag
+       on dashboard pages read as a top-of-page pull). `clip` hides horizontal
+       overflow without creating a scroll container. */
+    overflow-x: clip;
   }
 }
