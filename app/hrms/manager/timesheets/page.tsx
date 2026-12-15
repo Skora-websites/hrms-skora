@@ -8,9 +8,11 @@ import {
   Lock,
   Users,
   Calendar,
+  Download,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
+import { downloadCsv } from "@/lib/csv";
 
 interface TimesheetEntry {
   id: string;
@@ -81,6 +83,21 @@ export default function ManagerTimesheetsPage() {
             onChange={(e) => setSelectedDate(e.target.value)}
             className="rounded-xl border border-border bg-slate-50 dark:bg-black/40 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-primary"
           />
+          {timesheets.length > 0 && (
+            <Button
+              variant="outline"
+              onClick={() =>
+                downloadCsv(
+                  `timesheets_${selectedDate}.csv`,
+                  ["Employee", "Project", "Task", "Date", "Hours", "Status", "Notes"],
+                  timesheets.map((t) => [t.userName, t.projectName, t.taskTitle, t.date, t.hours, t.status, t.notes || ""])
+                )
+              }
+              className="text-xs gap-1"
+            >
+              <Download className="h-3.5 w-3.5" /> Export CSV
+            </Button>
+          )}
           {approved.length > 0 && (
             <Button onClick={handleLockAll} className="bg-primary text-white font-bold text-xs gap-1">
               <Lock className="h-3.5 w-3.5" /> Lock All Approved ({approved.length})

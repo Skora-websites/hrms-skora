@@ -40,6 +40,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Toast, ToastPortal } from "@/components/ui/toast";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/components/providers/auth-provider";
+import { downloadCsv } from "@/lib/csv";
 import {
   calculateEmployeePerformance,
   calculateTeamOverview,
@@ -402,6 +403,24 @@ export default function PerformancePage() {
             >
               {managerDept} Team
             </Badge>
+          )}
+          {(goals.length > 0 || reviews.length > 0) && (
+            <Button
+              variant="outline"
+              className="focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+              onClick={() =>
+                downloadCsv(
+                  `performance_export_${new Date().toISOString().slice(0, 10)}.csv`,
+                  ["Type", "Title", "Person", "Status", "Progress / Score", "Target / Period"],
+                  [
+                    ...goals.map((g) => ["Goal", g.title, (g as any).userName || (g as any).userEmail || "", g.status, `${g.progress ?? 0}%`, g.targetDate ? String(g.targetDate).slice(0, 10) : ""]),
+                    ...reviews.map((r: any) => ["Review", r.reviewType || r.title || "Performance Review", r.userName || r.revieweeName || r.userEmail || "", r.status || "", r.overallScore ?? r.score ?? "", r.period || r.reviewPeriod || ""]),
+                  ]
+                )
+              }
+            >
+              Export CSV
+            </Button>
           )}
           <Button
             className="focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"

@@ -17,7 +17,9 @@ import {
   Edit3,
   Trash2,
   Loader2,
+  Download,
 } from "lucide-react";
+import { downloadCsv } from "@/lib/csv";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -273,6 +275,28 @@ export default function TasksPage() {
             <option value="high">High</option>
             <option value="urgent">Urgent</option>
           </select>
+          {filteredTasks.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                downloadCsv(
+                  `tasks_export_${new Date().toISOString().slice(0, 10)}.csv`,
+                  ["Title", "Assignee", "Status", "Priority", "Due Date", "Created"],
+                  filteredTasks.map((t: any) => [
+                    t.title,
+                    t.assigneeName || "",
+                    t.status,
+                    t.priority || "",
+                    t.dueDate ? new Date(t.dueDate).toISOString().slice(0, 10) : "",
+                    t.createdAt ? new Date(t.createdAt).toISOString().slice(0, 10) : "",
+                  ])
+                )
+              }
+            >
+              <Download className="h-4 w-4" /> Export
+            </Button>
+          )}
         </div>
       </div>
 

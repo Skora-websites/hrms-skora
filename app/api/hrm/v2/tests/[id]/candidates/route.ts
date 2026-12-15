@@ -41,9 +41,11 @@ export async function GET(
 
     return NextResponse.json({ success: true, data: candidates });
   } catch (error: any) {
+    // A missing assessment is a client error, not a server fault.
+    const status = /not found/i.test(error?.message || "") ? 404 : 500;
     return NextResponse.json(
       { error: error.message || "Failed to fetch candidate progress" },
-      { status: 500 }
+      { status }
     );
   }
 }
@@ -92,9 +94,10 @@ export async function POST(
 
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });
   } catch (error: any) {
+    const status = /not found/i.test(error?.message || "") ? 404 : 500;
     return NextResponse.json(
       { error: error.message || "Failed to process candidate retake request" },
-      { status: 500 }
+      { status }
     );
   }
 }

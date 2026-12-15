@@ -33,7 +33,9 @@ import {
   UserCheck,
   RotateCcw,
   Users,
+  Download,
 } from "lucide-react";
+import { downloadCsv } from "@/lib/csv";
 import { useAssets } from "@/hooks/hrm/use-assets";
 import { useMutation } from "@/hooks/use-mutation";
 import { useToast } from "@/hooks/use-toast";
@@ -403,10 +405,34 @@ export default function AssetsPage() {
       </ToastPortal>
 
       <PageHeader title="Assets & Equipment" description="Track and manage company equipment, employee allocations, and returns.">
-        <Button className="focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none" onClick={() => { resetForm(); setShowAddDialog(true); }}>
-          <Plus className="mr-2 h-4 w-4" />
-          Add Asset
-        </Button>
+        <div className="flex items-center gap-2">
+          {assets && assets.length > 0 && (
+            <Button
+              variant="outline"
+              className="focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+              onClick={() =>
+                downloadCsv(
+                  `assets_export_${new Date().toISOString().slice(0, 10)}.csv`,
+                  ["Name", "Serial Number", "Category", "Assigned To", "Status", "Purchase Date"],
+                  assets.map((a: any) => [
+                    a.name || "",
+                    a.serialNumber || "",
+                    a.categoryId || "",
+                    userNames[a.assignedToUserId || a.assignedTo] || a.assignedToUserId || a.assignedTo || "Unassigned",
+                    a.status || "available",
+                    a.purchaseDate ? String(a.purchaseDate).slice(0, 10) : "",
+                  ])
+                )
+              }
+            >
+              <Download className="mr-2 h-4 w-4" /> Export CSV
+            </Button>
+          )}
+          <Button className="focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none" onClick={() => { resetForm(); setShowAddDialog(true); }}>
+            <Plus className="mr-2 h-4 w-4" />
+            Add Asset
+          </Button>
+        </div>
       </PageHeader>
 
       <DataTable
