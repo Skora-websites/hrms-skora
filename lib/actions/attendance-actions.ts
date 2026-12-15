@@ -205,6 +205,18 @@ export async function submitEarlyDepartureAction(userId: string, dateStr: string
     if (!user) return { success: false, error: "User not found" };
     const displayName = (user as any).displayName || (user as any).firstName || (user as any).email;
 
+    // Idempotency: an early departure for this date may already be submitted
+    // (double-tap, or the offline punch queue replaying a queued punch-out
+    // whose early-departure submission succeeded before the network dropped).
+    // Never re-notify management for the same departure — just confirm.
+    const existingDeparture = await db.collection("attendance").findOne(
+      userDateQuery(auth.userId, dateStr, auth.tenantId),
+      { projection: { earlyDeparture: 1 } }
+    );
+    if ((existingDeparture as any)?.earlyDeparture?.status === "submitted") {
+      return { success: true, notifiedCount: 0, alreadySubmitted: true };
+    }
+
     // ── Resolve recipients ──
     // 1. Reporting manager: reportingManager holds an ObjectId OR a display
     //    name / managerEmail (system convention) — accept any.
