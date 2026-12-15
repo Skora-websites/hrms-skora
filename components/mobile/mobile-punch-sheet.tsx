@@ -72,9 +72,12 @@ function formatDuration(seconds: number) {
 }
 
 function formatHour(h: number) {
-  const hour12 = h % 12 === 0 ? 12 : h % 12;
-  const mm = Math.round((h - Math.floor(h)) * 60);
-  const ampm = h < 12 ? "AM" : "PM";
+  // h may be decimal (lateAfter: 10.5 = 10:30)
+  const totalMin = Math.round(h * 60);
+  const hh = Math.floor(totalMin / 60) % 24;
+  const mm = totalMin % 60;
+  const hour12 = hh % 12 === 0 ? 12 : hh % 12;
+  const ampm = hh < 12 ? "AM" : "PM";
   return mm ? `${hour12}:${String(mm).padStart(2, "0")} ${ampm}` : `${hour12} ${ampm}`;
 }
 
