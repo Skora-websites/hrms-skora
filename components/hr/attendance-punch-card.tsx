@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/providers/auth-provider";
 import { punchInAction, punchOutAction, updateAUXStateAction, submitEarlyDepartureAction } from "@/lib/actions/attendance-actions";
 import { isWithinGeofence, DEFAULT_OFFICE_COORDINATES } from "@/lib/geofencing";
+import { isNetworkError, queuePunch } from "@/lib/punch-offline-queue";
 
 interface OfficeRules {
   officeStart: number;
@@ -186,6 +187,8 @@ export function AttendancePunchCard() {
     setError(null);
     setSuccess(null);
     setPunching(true);
+    // Built before the try so the offline-queue catch can still reference it.
+    let punchPayload!: Parameters<typeof punchInAction>[0];
     try {
       const currentHour = istHourNow();
       const status = currentHour > rules.halfDayAfter ? "HALF_DAY" : currentHour > rules.lateAfter ? "LATE" : "PRESENT";
@@ -211,7 +214,7 @@ export function AttendancePunchCard() {
         setGpsStatus({ distance: Math.round(res.distance), accuracy: Math.round(accuracy), within: res.within });
       }
 
-      const punch = await punchInAction({
+      punchPayload = {
         userId,
         userName: user?.name || user?.email || "Employee",
         userEmail: user?.email || "",
@@ -219,14 +222,23 @@ export function AttendancePunchCard() {
         location,
         workLocation,
         currentLocation: currentLocationData,
-      });
+        source: "offline_sync",
+      };
+
+      const punch = await punchInAction(punchPayload);
 
       if (!punch.success || !punch.record) throw new Error(punch.error || "Attendance was not saved. Please try again.");
       setRecord(punch.record);
       setSuccess(`Attendance recorded (${location}).`);
       window.dispatchEvent(new CustomEvent("attendance-updated", { detail: { type: "punch-in", record: punch.record } }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Attendance could not be recorded.");
+      if (isNetworkError(e)) {
+        // Offline: queue with the GPS evidence captured above and sync on reconnect.
+        queuePunch("punch-in", punchPayload);
+        setSuccess("No connection — punch queued. It syncs automatically when you're back online.");
+      } else {
+        setError(e instanceof Error ? e.message : "Attendance could not be recorded.");
+      }
     } finally {
       setPunching(false);
     }
@@ -236,14 +248,35 @@ export function AttendancePunchCard() {
     setError(null);
     setSuccess(null);
     setPunching(true);
+    // Built before the try so the offline-queue catch can still reference it.
+    const punchOutPayload = { userId, dateStr: today, location: undefined as unknown, source: "offline_sync" as const };
     try {
-      const result = await punchOutAction(userId, today);
+      // The server rejects evidence-less punches — capture GPS like the
+      // mobile sheet does (the card previously sent none, so punch-out only
+      // ever worked when the office-IP bypass matched).
+      const pos = await getGpsPosition();
+      const locationEvidence = pos
+        ? {
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracy: Math.round(pos.coords.accuracy),
+            isMockLocation: false,
+          }
+        : undefined;
+
+      punchOutPayload.location = locationEvidence;
+      const result = await punchOutAction(userId, today, locationEvidence, "offline_sync");
       if (!result.success) throw new Error(result.error || "Punch-out was not saved.");
       await refreshAttendance(today);
       setSuccess("Punch-out recorded successfully.");
       window.dispatchEvent(new CustomEvent("attendance-updated", { detail: { type: "punch-out", userId } }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Punch-out could not be recorded.");
+      if (isNetworkError(e)) {
+        queuePunch("punch-out", punchOutPayload);
+        setSuccess("No connection — punch-out queued. It syncs automatically when you're back online.");
+      } else {
+        setError(e instanceof Error ? e.message : "Punch-out could not be recorded.");
+      }
     } finally {
       setPunching(false);
     }
