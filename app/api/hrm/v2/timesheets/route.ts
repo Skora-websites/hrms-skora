@@ -122,8 +122,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "date and hours are required" }, { status: 400 });
     }
 
+    // Stamp the employee's name server-side: the POST previously stored no
+    // userName at all, so every entry showed a blank employee in the
+    // manager's list and CSV export.
+    let userName = "";
+    try {
+      const userDoc = await db
+        .collection("users")
+        .findOne({ _id: ObjectId.isValid(auth.userId) ? new ObjectId(auth.userId) : auth.userId });
+      userName = (userDoc as any)?.displayName || (userDoc as any)?.email || "";
+    } catch {
+      userName = (auth as any).userEmail || "";
+    }
+
     const doc = {
       userId: auth.userId,
+      userName,
       projectName: projectName || "",
       taskTitle: taskTitle || "",
       date,
