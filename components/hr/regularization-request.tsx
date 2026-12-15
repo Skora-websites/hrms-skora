@@ -13,25 +13,34 @@ export function RegularizationRequest({ onSubmit }: RegularizationRequestProps) 
   const [reason, setReason] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setError(null);
     try {
       if (onSubmit) {
         await onSubmit(date, reason);
       } else {
-        await fetch("/api/hrm/v2/attendance/regularization", {
+        const res = await fetch("/api/hrm/v2/attendance/regularization", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ date, reason }),
         });
+        if (!res.ok) {
+          const body = await res.json().catch(() => null);
+          throw new Error(body?.error || `Request failed (${res.status}).`);
+        }
       }
       setSubmitted(true);
       setTimeout(() => setSubmitted(false), 5000);
       setDate("");
       setReason("");
-    } catch { /* empty */ }
+    } catch (err) {
+      // The form stays filled so the user can retry without retyping.
+      setError(err instanceof Error ? err.message : "Could not submit the request. Please try again.");
+    }
     setLoading(false);
   };
 
@@ -49,6 +58,13 @@ export function RegularizationRequest({ onSubmit }: RegularizationRequestProps) 
         <div className="mb-4 flex items-center gap-2 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-600 dark:text-emerald-400">
           <CheckCircle2 className="h-4 w-4" />
           Regularization request submitted successfully! Awaiting Manager approval.
+        </div>
+      )}
+
+      {error && (
+        <div className="mb-4 flex items-center gap-2 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-red-600 dark:text-red-400">
+          <AlertCircle className="h-4 w-4" />
+          {error}
         </div>
       )}
 

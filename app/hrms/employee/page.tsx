@@ -293,6 +293,7 @@ export default function EmployeeDashboardPage() {
         <div className="mt-3">
           <DashboardQuickActions
             isVerified={isVerified}
+            userRole={(user?.role as string) || ""}
             accrual={{
               accruedWage: data?.financial?.accruedWage || 0,
               currentAvailableAdvance: data?.financial?.currentAvailableAdvance || 0,

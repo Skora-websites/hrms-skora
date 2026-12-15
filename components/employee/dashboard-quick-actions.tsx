@@ -27,6 +27,7 @@ import {
 
 interface DashboardQuickActionsProps {
   isVerified: boolean;
+  userRole?: string;
   accrual: {
     accruedWage: number;
     currentAvailableAdvance: number;
@@ -37,9 +38,13 @@ interface DashboardQuickActionsProps {
 
 export function DashboardQuickActions({
   isVerified,
+  userRole,
   accrual,
   onActionComplete,
 }: DashboardQuickActionsProps) {
+  // Matches the API gate on /api/hrm/v2/engage/kudos — only these roles
+  // can send kudos, so the quick action must not offer it to others.
+  const canSendKudos = ["manager", "hr_admin", "super_admin"].includes(userRole || "");
   // Modal states
   const [leaveModal, setLeaveModal] = useState(false);
   const [expenseModal, setExpenseModal] = useState(false);
@@ -292,14 +297,16 @@ export function DashboardQuickActions({
           {!isVerified && <Lock className="w-3 h-3 text-muted-foreground ml-0.5" />}
         </button>
 
-        {/* 5. Send Kudos */}
-        <button
-          onClick={() => setKudosModal(true)}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-card border border-border/80 text-xs font-semibold text-foreground hover:bg-muted/60 active:scale-95 transition-all shadow-xs shrink-0"
-        >
-          <Sparkles className="w-4 h-4 text-purple-500" />
-          <span>Send Kudos</span>
-        </button>
+        {/* 5. Send Kudos — hidden for roles the API gate rejects anyway */}
+        {canSendKudos && (
+          <button
+            onClick={() => setKudosModal(true)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-card border border-border/80 text-xs font-semibold text-foreground hover:bg-muted/60 active:scale-95 transition-all shadow-xs shrink-0"
+          >
+            <Sparkles className="w-4 h-4 text-purple-500" />
+            <span>Send Kudos</span>
+          </button>
+        )}
 
         {/* 6. Support Ticket */}
         <Link

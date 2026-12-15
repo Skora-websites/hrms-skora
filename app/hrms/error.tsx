@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import * as Sentry from "@sentry/nextjs";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -34,6 +35,10 @@ export default function ErrorBoundary({
     }
 
     console.error("Application error:", error);
+    // Report client-side render/effect errors. Server-side errors are
+    // captured by instrumentation.ts (onRequestError); without this the
+    // boundary would swallow them from Sentry entirely.
+    Sentry.captureException(error);
   }, [error]);
 
   return (

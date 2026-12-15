@@ -23,9 +23,18 @@ async function login(page: Page, email: string, dashboard: RegExp) {
   await page.waitForURL(dashboard, { timeout: 30_000 });
 }
 
-test("employee punches in/out and the card reflects it", async ({ page }) => {
+test("employee punches in/out and the card reflects it", async ({ page, context }) => {
+  // The server rejects evidence-less punches (geofence policy), so the
+  // card's GPS capture must succeed — grant and mock office geolocation.
+  await context.grantPermissions(["geolocation"], { origin: "http://localhost:3010" });
+  await context.setGeolocation({ latitude: 28.6007974, longitude: 77.4323678, accuracy: 15 });
+
   await login(page, EMPLOYEE_EMAIL, /\/hrms\/employee/);
   await page.goto("/hrms/employee");
+
+  // The punch buttons render only after the attendance fetch resolves —
+  // checking isVisible before that silently skips both clicks.
+  await expect(page.getByRole("heading", { name: /Daily Attendance and Shift Punch/i })).toBeVisible({ timeout: 20_000 });
 
   const punchIn = page.getByRole("button", { name: /^punch in$/i });
   const punchOut = page.getByRole("button", { name: /^punch out$/i });

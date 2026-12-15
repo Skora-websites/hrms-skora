@@ -1,4 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
+import dotenv from "dotenv";
+
+// Load .env.local the same way the dev server does, so E2E_TEST_PASSWORD
+// matches what the server actually hashes (dotenv-style parsers treat an
+// unquoted `#` as an inline comment — a shell export does not, and the
+// mismatch made fixture logins fail).
+dotenv.config({ path: ".env.local" });
 
 /**
  * Playwright E2E happy-path suite (Phase 7).

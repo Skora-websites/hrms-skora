@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import {
   Clock,
@@ -470,6 +471,9 @@ export function MobilePunchSheet({
       if (res.success) {
         setRecord((prev: any) => ({ ...prev, auxState: nextState }));
         onRecordUpdated?.();
+      } else {
+        // Server rejected the switch (permission, validation) — say so.
+        toast("error", "Could not update status", res.error || "Please try again.");
       }
     } catch (err) {
       if (isNetworkError(err)) {
@@ -478,8 +482,9 @@ export function MobilePunchSheet({
         // reflect the intended state in the UI immediately.
         queuePunch("aux", { userId, dateStr: todayString(), newState: nextState });
         setRecord((prev: any) => ({ ...prev, auxState: nextState }));
+      } else {
+        toast("error", "Could not update status", err instanceof Error ? err.message : "Please try again.");
       }
-      // Non-network failures stay ignored, as before.
     } finally {
       setAuxPending(false);
     }
