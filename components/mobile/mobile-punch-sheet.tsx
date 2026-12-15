@@ -71,6 +71,42 @@ function formatDuration(seconds: number) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+function formatHour(h: number) {
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  const mm = Math.round((h - Math.floor(h)) * 60);
+  const ampm = h < 12 ? "AM" : "PM";
+  return mm ? `${hour12}:${String(mm).padStart(2, "0")} ${ampm}` : `${hour12} ${ampm}`;
+}
+
+// Office rules for the shift badge / grace line. Cached module-level for 60s
+// so opening the sheet repeatedly doesn't refetch; falls back to the same
+// defaults the server uses when the request fails.
+let officeRulesCache: { rules: { officeStart: number; officeEnd: number; lateAfter: number }; at: number } | null = null;
+const DEFAULT_OFFICE_RULES = { officeStart: 10, officeEnd: 19, lateAfter: 10.5 };
+
+async function getOfficeRulesForSheet() {
+  if (officeRulesCache && Date.now() - officeRulesCache.at < 60_000) return officeRulesCache.rules;
+  let rules = { ...DEFAULT_OFFICE_RULES };
+  try {
+    const res = await fetch("/api/hrm/v2/tenants/current", { cache: "no-store" });
+    if (res.ok) {
+      const json = await res.json();
+      const or = json?.officeRules;
+      if (or && typeof or === "object") {
+        rules = {
+          officeStart: typeof or.officeStart === "number" ? or.officeStart : DEFAULT_OFFICE_RULES.officeStart,
+          officeEnd: typeof or.officeEnd === "number" ? or.officeEnd : DEFAULT_OFFICE_RULES.officeEnd,
+          lateAfter: typeof or.lateAfter === "number" ? or.lateAfter : DEFAULT_OFFICE_RULES.lateAfter,
+        };
+      }
+    }
+  } catch {
+    // keep defaults
+  }
+  officeRulesCache = { rules, at: Date.now() };
+  return rules;
+}
+
 export function MobilePunchSheet({
   open,
   onOpenChange,
@@ -104,6 +140,7 @@ export function MobilePunchSheet({
   // Early punch out confirmation
   const [showEarlyPrompt, setShowEarlyPrompt] = useState(false);
   const [earlyReason, setEarlyReason] = useState("");
+  const [officeRules, setOfficeRules] = useState(DEFAULT_OFFICE_RULES);
 
   // Live timer for elapsed work
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -311,6 +348,10 @@ export function MobilePunchSheet({
     }
     let cancelled = false;
     geoRef.current = null; // never reuse coordinates from a previous session
+    // Show the tenant's configured shift times, not hardcoded ones.
+    getOfficeRulesForSheet().then((rules) => {
+      if (!cancelled) setOfficeRules(rules);
+    });
     (async () => {
       const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
       const [rec] = await Promise.all([
@@ -428,7 +469,7 @@ export function MobilePunchSheet({
               </DialogTitle>
             </div>
             <Badge variant="outline" className="text-[11px] font-medium border-border/80">
-              Shift: 10 AM – 7 PM
+              Shift: {formatHour(officeRules.officeStart)} – {formatHour(officeRules.officeEnd)}
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground">{todayDate}</p>
@@ -443,7 +484,7 @@ export function MobilePunchSheet({
 
           <div className="mt-2 flex items-center justify-center gap-2 text-xs text-muted-foreground">
             <Clock className="w-3.5 h-3.5 text-primary" />
-            <span>Mon – Sat (15m grace to 10:15 AM)</span>
+            <span>Mon – Sat ({Math.round((officeRules.lateAfter - officeRules.officeStart) * 60)}m grace to {formatHour(officeRules.lateAfter)})</span>
           </div>
 
           {/* Active Work Timer */}

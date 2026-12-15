@@ -331,7 +331,19 @@ export async function recordPunchOut(userId: string, dateStr: string, tenantId =
   if (!db) return false;
   const now = new Date();
   const nowISO = now.toISOString();
-  const record = await db.collection("attendance").findOne({ ...userDateQuery(userId, dateStr, tenantId ?? undefined), punchOutTime: null });
+  let record = await db.collection("attendance").findOne({ ...userDateQuery(userId, dateStr, tenantId ?? undefined), punchOutTime: null });
+  if (!record) {
+    // Midnight cross-over: a punch-in just before 00:00 IST leaves the open
+    // record on yesterday's date key, while the client's "today" is already
+    // the new day. Fall back to the user's most recent OPEN record in the
+    // tenant instead of failing the punch-out outright.
+    record = await db.collection("attendance")
+      .find({ tenantId: tenantId ?? "default", userId, punchOutTime: null })
+      .sort({ punchInTime: -1 })
+      .limit(1)
+      .toArray()
+      .then((rows) => rows[0] ?? null);
+  }
   if (!record) return false;
   let history: AUXEntry[] = normalizeAuxHistory(record.auxHistory);
   history = history.map((e: AUXEntry, i: number) => i === history.length - 1 && !e.endTime ? { ...e, endTime: nowISO } : e);

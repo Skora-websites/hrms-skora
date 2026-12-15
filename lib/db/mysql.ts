@@ -598,7 +598,10 @@ function parseFilter(tableName: string, columns: Set<string>, filter: Record<str
       // In payload — F2: key validated before interpolation.
       const colExpr = filterColumnExpr(columns, key);
       if (val === null) {
-        parts.push(`${colExpr} IS NULL`);
+        // JSON null ≠ SQL NULL: JSON_EXTRACT returns a JSON null for explicit
+        // nulls (legacy Mongo-migrated rows carry e.g. "punchOutTime": null),
+        // which `IS NULL` does not match. Cover both.
+        parts.push(`(${colExpr} IS NULL OR JSON_TYPE(${colExpr}) = 'NULL')`);
       } else {
         parts.push(`${colExpr} = ?`);
         params.push(String(cleanValueForSql(val)));
