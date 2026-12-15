@@ -408,8 +408,16 @@ export async function fetchAttendanceRecordsAction(filter?: {
 
     // 4. Filter by manager team if manager
     if (auth.role === "manager") {
-      const targetDept = (managerDept || "Development").toLowerCase().trim();
+      const targetDept = managerDept ? managerDept.toLowerCase().trim() : null;
       records = records.filter((r) => {
+        // A manager with no department on their profile must NOT fall back to
+        // a hardcoded department — scope by team identity (ids/emails) only,
+        // otherwise their team's records in any other department vanish.
+        if (!targetDept) {
+          if (allowedUserIds?.has(String(r.userId))) return true;
+          if (r.userEmail && allowedEmails?.has(r.userEmail.toLowerCase())) return true;
+          return false;
+        }
         const rDept = String(r.department || "").toLowerCase().trim();
         // If the record has a department that differs from manager's department, exclude it!
         if (rDept && rDept !== targetDept) {

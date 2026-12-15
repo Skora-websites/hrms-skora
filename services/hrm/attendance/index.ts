@@ -179,14 +179,37 @@ export async function markAttendance(
   else if (data.workdayType === "holiday") status = "HOLIDAY" as any;
   else status = normalizeAttendanceStatus(status) as any;
 
-  return attendanceService.create({
-    ...data,
-    date: dateStr as any,
-    status,
-    isLate: false,
-    isEarlyDeparture: false,
-    tenantId,
-  } as any);
+  // A concurrent self-service punch (or another admin marking) can win the
+  // unique (tenantId, userId, date) index between the existence check above
+  // and this create — merge into the existing record instead of a 500.
+  try {
+    return await attendanceService.create({
+      ...data,
+      date: dateStr as any,
+      status,
+      isLate: false,
+      isEarlyDeparture: false,
+      tenantId,
+    } as any);
+  } catch (err: any) {
+    if (err?.code !== "ER_DUP_ENTRY" && err?.errno !== 1062) throw err;
+    const existing = await attendanceService.findManyInTenant(tenantId, {
+      where: [
+        { field: "userId", op: "==", value: data.userId },
+        { field: "date", op: "==", value: dateStr },
+      ],
+      limitCount: 1,
+    });
+    if (existing.length === 0) throw err;
+    const record = existing[0];
+    const updateData: Partial<EmployeeAttendance> = {};
+    if (data.checkIn) updateData.checkIn = data.checkIn;
+    if (data.checkOut) updateData.checkOut = data.checkOut;
+    if (Object.keys(updateData).length > 0) {
+      await attendanceService.update(record.id, updateData as any);
+    }
+    return { ...record, ...updateData } as EmployeeAttendance;
+  }
 }
 
 export async function updateAttendance(

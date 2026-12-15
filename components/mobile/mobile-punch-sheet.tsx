@@ -535,6 +535,10 @@ export function MobilePunchSheet({
               <span className="text-amber-600 dark:text-amber-400 font-medium truncate">
                 Indoor Drift ({geoStatus.distance}m) — Signed
               </span>
+            ) : geoStatus?.error ? (
+              <span className="text-red-600 dark:text-red-400 font-medium truncate">
+                Location unavailable — tap Refresh
+              </span>
             ) : (
               <span className="text-muted-foreground truncate">
                 {geoStatus?.distance ? `${geoStatus.distance}m from office (Remote)` : "GPS Ready"}
